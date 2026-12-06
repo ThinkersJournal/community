@@ -170,4 +170,13 @@ describe("isBlockedIpAddress", () => {
   it.each(["8.8.8.8", "93.184.216.34", "2606:4700:4700::1111", "2001:4860:4860::8888"])("allows %s", (ip) => {
     expect(isBlockedIpAddress(ip)).toBe(false);
   });
+  it.each(["::ffff:0:10.0.0.1", "::ffff:0:a00:1", "::ffff:0:169.254.169.254", "::ffff:0:127.0.0.1"])(
+    "blocks IPv4-translated %s with a private embedded address",
+    (ip) => {
+      expect(isBlockedIpAddress(ip)).toBe(true);
+    },
+  );
+  it.each(["::ffff:0:8.8.8.8", "::ffff:0:808:808"])("allows IPv4-translated %s with a public embedded address", (ip) => {
+    expect(isBlockedIpAddress(ip)).toBe(false);
+  });
 });
