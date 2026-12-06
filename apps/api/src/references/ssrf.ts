@@ -121,6 +121,7 @@ function isBlockedV6(g: readonly number[]): boolean {
   const zeros = (from: number, to: number): boolean => g.slice(from, to).every((x) => x === 0);
   if (zeros(0, 6)) return true; // ::/96: ::, ::1 and the deprecated ::a.b.c.d form
   if (zeros(0, 5) && at(5) === 0xffff) return true; // ::ffff:0:0/96 IPv4-mapped: no public AAAA answer looks like this
+  if (zeros(0, 4) && at(4) === 0xffff && at(5) === 0) return isBlockedV4Number(embeddedV4(at(6), at(7))); // ::ffff:0:0:0/96 IPv4-translated (RFC 2765)
   if ((at(0) & 0xfe00) === 0xfc00) return true; // fc00::/7 unique local
   if ((at(0) & 0xffc0) === 0xfe80) return true; // fe80::/10 link-local
   if ((at(0) & 0xffc0) === 0xfec0) return true; // fec0::/10 deprecated site-local
