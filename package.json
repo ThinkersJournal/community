@@ -13,8 +13,8 @@
     "smoke:deploy": "node scripts/deploy-smoke.mjs"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.1",
-    "@types/node": "26.6.6",
+    "@playwright/test": "^1.65.2",
+    "@types/node": "26.6.11",
     "typescript": "6.0.3"
   },
   "pnpm": {
