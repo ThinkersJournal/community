@@ -98,6 +98,10 @@ Where the published rules and the platform differ. Source for every row: the aud
   exits "does not currently support TypeScript 7.0" (experimental support needs TS 7.1+, still beta), and TS 7 no longer exports the
   compiler API that `hidden-at-read-guard.node.test.ts` and `login-bar-after-verify.node.test.ts` import. Stay on 6.0.3; revisit when
   `astro check` supports 7.x.
+- **`@astrojs/cloudflare` 15 (2026-12-14, held; PM exception asked, not yet given):** not a routine bump. Its changelog replaces the
+  Wrangler configuration with `cloudflare.config.ts`, moves to `@cloudflare/vite-plugin` 2, writes output to `.cloudflare/output/v1/` and
+  deploys with `cf` instead of Wrangler, so deploy, smoke, auto-rollback and the workers-cache guard tests all change. Stay on 14.4.10
+  until that migration is planned and done in its own PR.
 - **Legal entity** stays `[[LEGAL_ENTITY]]` everywhere until the registration is confirmed.
 - **D11 (recheck)**, the live-chat concept (`docs/superpowers/backlog/2026-07-21-live-chat-concept.md`) and the
   interaction-permissions maybes are post-launch and unstarted.
