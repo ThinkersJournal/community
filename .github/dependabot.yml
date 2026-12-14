@@ -16,3 +16,7 @@ updates:
       npm-weekly:
         patterns:
           - "*"
+    ignore:
+      # TypeScript majors are held (docs/ROADMAP.md section 4, "TypeScript 7").
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
