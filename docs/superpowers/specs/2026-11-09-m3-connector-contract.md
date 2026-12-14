@@ -166,7 +166,7 @@ Egress alerting on the connector Workers is M3.10.
 - All snapshot text escaped at render; no remote HTML is ever injected.
 - `img-src` CSP widening for remote unfurl images is an explicit, reviewed line in the PR with the reasoning in section 4.3.
 - No secret in the repo; no new Workers secret in M3.1.
-- Patent re-sweep trigger (`docs/PATENT-SWEEP.md`: re-sweep when M3 adds a capability family) is M3.10's gate; M3.1 must not wait on it but the PR notes that it adds the capability.
+- Patent re-sweep trigger (re-sweep when M3 adds a capability family; records are private) is M3.10's gate; M3.1 must not wait on it but the PR notes that it adds the capability.
 - Vendor names stay out (the five connectors are product integrations, not the hash service).
 
 ## 8. What is deliberately not here

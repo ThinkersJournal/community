@@ -69,7 +69,7 @@ Each task is its own PR, with the repository's usual review and CI, and a migrat
 | M3.7 | **Fast-follow (Q1).** **YouTube**, under the 30-day rule | Q2 is moot for launch |
 | M3.8 | **Fast-follow (Q1).** **X** | Q3 is moot for launch; cost and compliance weight |
 | M3.9 | Reference-change notifications on the M2 pipeline | needs real change events |
-| M3.10 | Hardening and launch gates: egress alerting on the connector Workers, the privacy-policy and Terms additions for third-party content, moderation and DMCA coverage of reference cards, the patent re-sweep (a new family of capability: `docs/PATENT-SWEEP.md` says to re-sweep when M3 is added), load and budget tests | the closing gate for "launch is held until M3 exists" |
+| M3.10 | Hardening and launch gates: egress alerting on the connector Workers, the privacy-policy and Terms additions for third-party content, moderation and DMCA coverage of reference cards, the patent re-sweep (a new family of capability, so it is re-run when M3 is added; records are private), load and budget tests | the closing gate for "launch is held until M3 exists" |
 
 **What "M3 exists" means for the launch hold** (Q1, answered section 8): M3.1 foundation and generic web, M3.2 refresh, M3.3 GitHub, M3.4 picker, M3.6 GitLab, then M3.9 notifications and M3.10 hardening. M3.5, M3.7 and M3.8 are fast-follows.
 
