@@ -82,7 +82,7 @@ async function authorized(submitted: string | null, secret: string | undefined):
 
 /**
  * The slice of Cloudflare's rate-limit binding (`PURGE_LIMITER`, apps/web/
- * wrangler.jsonc) this needs. Structural for the same reason as `PurgeContext`:
+ * cloudflare.config.ts) this needs. Structural for the same reason as `PurgeContext`:
  * this suite runs in plain Node, with a fake.
  */
 export interface PurgeFailureLimiter {

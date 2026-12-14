@@ -101,6 +101,43 @@ curl -s https://community.thinkersjournal.com/health/schema?migration=0001_users
 Only once that returns as expected is it safe to make the dashboard change,
 and only then for both Workers.
 
+## The web Worker deploys with `cf` (`@astrojs/cloudflare` 15): dashboard change (CireSnave)
+
+**Status: not done.** `web` is configured by `apps/web/cloudflare.config.ts` and builds to
+`apps/web/.cloudflare/output/v1/`. The `api` Worker is unchanged and stays on wrangler.
+
+In **Workers & Pages → `thinkersjournal-web` → Settings → Builds**:
+
+| Setting | Before | After |
+|---|---|---|
+| Root directory | `apps/web` | unchanged |
+| Build command | gate `&&` the current command (includes `pnpm --filter @thinkersjournal/web build`) | unchanged |
+| Deploy command | `npx wrangler deploy` | `npx cf deploy --prebuilt` |
+| Non-production branch deploy command | `npx wrangler versions upload` | `npx cf workers versions create --prebuilt` |
+
+Keep `--prebuilt`: without it `cf` builds again itself, not through `scripts/build-web.mjs`.
+Check the "Before" column against the dashboard; it is not recorded in this repo except the
+root directory, build command and deploy command in `README.md`.
+
+⚠️ **Make the change at the same time as the merge, with no other push in between.** The new
+command does not work on the old code, and the old command must not run on the new code:
+`wrangler` finds no Wrangler config in `apps/web` and may auto-configure the project instead of
+failing (`wrangler setup --dry-run` 4.173.1 there proposes `astro add cloudflare` and
+`wrangler deploy`), which would deploy a `web` without its bindings. A non-production build of
+this change run before the dashboard edit uses the old command; do not let it run `deploy`.
+
+After the first build, read `GET /health/build` for a new `web` version, check `/` renders (the
+`API` binding), and read the Worker's bindings, its `PURGE_SECRET` secret and its
+`workers.dev` setting in the dashboard.
+
+**Not verified** (no command here touched the account; only `--dry-run` was run): that the
+Workers Builds token and account variables authenticate `cf`; that `cf deploy` asks nothing
+in Workers Builds (`--force` exists for a CI upload that conflicts with remote changes); and
+that the first `cf` upload keeps the existing `PURGE_SECRET` (`cf` 1.1.0's code sends
+`keepSecrets: true`).
+
+**Back out:** restore the two commands and revert the change in the same push.
+
 ## Shipping a PR with an additive migration
 
 0. **Step 0 (one-time, before the first deploy containing `reserved_email_hmac`):**
@@ -627,7 +664,8 @@ code rollback is inert, not harmful).
 `.github/workflows/prod-smoke.yml` runs `scripts/auto-rollback.sh`: both Workers back to their previous deployment (api first),
 then a re-check and an issue. It does nothing until CireSnave creates the `production-rollback` Environment and token; what to
 create, and every guard, is in `docs/superpowers/specs/2026-10-25-auto-rollback-design.md`. It stops, and leaves the rollback
-to a person, when the push changed a `wrangler.jsonc` (the Durable Object case above). If the token is ever suspected of
+to a person, when the push changed a `wrangler.jsonc` or `apps/web/cloudflare.config.ts` (the Durable Object case above).
+`auto-rollback.sh` uses only the REST API, so `web` moving to `cf` changes nothing in it. If the token is ever suspected of
 exposure, revoke it in the Cloudflare dashboard; the rollback is then the manual one above.
 
 ## Current order constraint

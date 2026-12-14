@@ -9,7 +9,7 @@
  * concurrent requests on one isolate, so a plain variable would leak one
  * request's IP into another's `apiFetch` calls racing alongside it.
  * `node:async_hooks` works here because the web Worker sets
- * `nodejs_compat` (apps/web/wrangler.jsonc) — confirmed with `astro build`
+ * `nodejs_compat` (apps/web/cloudflare.config.ts) — confirmed with `astro build`
  * + `wrangler dev` against this exact module (see the task report); this
  * is the ALS path, not the `ApiFetchOptions`-threading fallback the brief
  * allowed for if ALS turned out not to work.

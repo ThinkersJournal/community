@@ -6,7 +6,7 @@
  * api uses, packages/shared), flushed to the api's `site` counter through a
  * cross-script Durable Object binding.
  *
- * ⚠️ PURGE_LIMITER DOES NOT CAP FAILURES (apps/web/wrangler.jsonc): every wrong
+ * ⚠️ PURGE_LIMITER DOES NOT CAP FAILURES (apps/web/cloudflare.config.ts): every wrong
  * secret is an event. The buffer is what bounds the cost: at most one `record`
  * RPC per isolate per `FLUSH_DELAY_MS`, however many failures arrive.
  */
@@ -56,7 +56,7 @@ export function purgeSecurityEventSink(
  *
  * No counter is bumped: the web Worker has no metrics or counter mechanism to
  * bump (src/pages/api/turnstile-signal.ts's header records that none exists;
- * wrangler.jsonc has no Analytics Engine or KV binding). The `security:` line
+ * cloudflare.config.ts has no Analytics Engine or KV binding). The `security:` line
  * IS the countable signal: Workers Logs is this codebase's observability
  * surface, and an operator counts it with a query on that prefix.
  */

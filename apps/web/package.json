@@ -6,10 +6,12 @@
   "type": "module",
   "scripts": {
     "dev": "astro dev",
-    "//build": "Never 'astro build' directly. build-web.mjs is what cleans dist (astro.config.mjs disables astro's own broken emptyDir via vite.build.emptyOutDir=false) and reaps the workerd processes astro leaks, which would lock dist and break the NEXT build. See that script's header.",
+    "//build": "Never 'astro build' directly. build-web.mjs is what cleans .cloudflare/output (astro.config.mjs disables astro's own broken emptyDir via vite.build.emptyOutDir=false), reaps the workerd processes astro leaks, which would lock the output and break the NEXT build, runs the Turnstile guard, and writes the local wrangler config. See that script's header.",
     "build": "node ../../scripts/build-web.mjs",
     "test": "vitest run",
-    "typecheck": "astro check"
+    "typecheck": "astro check",
+    "generate-types": "cf workers types",
+    "deploy": "pnpm run build && cf deploy --prebuilt"
   },
   "dependencies": {
     "@astrojs/cloudflare": "15.0.0",
@@ -21,10 +23,11 @@
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",
+    "@cloudflare/config": "1.1.1",
+    "@cloudflare/vite-plugin": "^2.0.0",
     "@playwright/test": "1.66.0",
     "cf": "1.1.0",
     "fast-xml-parser": "5.12.1",
-    "jsonc-parser": "3.3.1",
     "vitest": "5.1.2",
     "wrangler": "4.173.1"
   }

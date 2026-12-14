@@ -43,8 +43,8 @@ describe("web Worker carries no test routes (#156)", () => {
     expect(files.some((f) => /(^|\/)__test/.test(f))).toBe(false);
   });
 
-  it("wrangler.jsonc declares no TEST_ROUTES var", () => {
-    const text = readFileSync(join(root, "wrangler.jsonc"), "utf8");
+  it("cloudflare.config.ts declares no TEST_ROUTES var", () => {
+    const text = readFileSync(join(root, "cloudflare.config.ts"), "utf8");
     expect(text.length).toBeGreaterThan(100);
     expect(offends(text)).toBe(false);
   });
