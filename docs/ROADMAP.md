@@ -2,8 +2,8 @@
 
 **As of:** package version 0.1.165 at `origin/main` f8ffb999, read 2026-12-14. Re-read that day: the version; open issues
 (#114 and #72 only); open PRs before this one (only the Dependabot #342); §1's migration line and production build. The
-rows in §3 and §7 were not re-audited: they were last checked 2026-11-16 or at the date each names. **Production is behind
-`main`:** 0045 is not applied and the web Worker is still on the build of #323 (§1). This is the project's own view of order and
+rows in §3 and §7 were not re-audited: they were last checked 2026-11-16 or at the date each names. **Production was behind
+`main`** when read: 0045 is now applied, but the deployed web build was still that of #323 (§1). This is the project's own view of order and
 state. The portfolio roadmap sits above it and wins on priority; CireSnave's decisions win on everything. It is a
 plan, not a promise: items are in the order the lane intends to take them, and anything marked **held** waits on a
 person, not on code.
@@ -24,12 +24,12 @@ one, delete it. Re-read `git log origin/main` and `gh pr list` before relying on
   R1 (`/terms`, `/privacy`, `/dmca`) and #114 (NCMEC pipeline) are open and held on CireSnave, and R11 below is held-until-built. The statement that launch is gated is a ruling (CireSnave, `HANDOFF.md` history, `docs/superpowers/specs/2026-10-07-upload-scan-design.md` §11.2), not something a check here enforces; the website lane owns the flag.
 - **Runtime database role:** the Workers authenticate as the least-privilege `app_runtime` role (observed
   2026-10-12, #169; spec `2026-09-02-least-privilege-db-role-design.md`).
-- **Production migrations:** 0001–0025, 0027 and 0029–0044 applied (0026 and 0028 are not in use); **0045
-  (`reference_change_notifications`, #324) is NOT applied.** Checked 2026-12-14 with
-  `curl -s "https://community.thinkersjournal.com/health/schema?migration=<file name without .sql>"`: `applied:true` for 0043 and
-  0044, `applied:false` for 0045 (a nonexistent name also answers false). Production web Worker: `GET /health/build` showed sha
-  `6a9ec65` (#323, 2026-11-19) the same day; the Cloudflare `Workers Builds` check runs on a11634fd (#324) and f8ffb999 concluded
-  `failure`. The likely cause is the migration gate (`docs/runbooks/deploy.md`); the build log was not read.
+- **Production migrations:** 0001–0025, 0027 and 0029–0045 applied (0026 and 0028 are not in use). Checked 2026-12-14 with
+  `curl -s "https://community.thinkersjournal.com/health/schema?migration=<file name without .sql>"`: `applied:true` for 0045,
+  `applied:false` for a nonexistent name. Production web Worker: `GET /health/build` showed sha `6a9ec65` (#323, 2026-11-19)
+  earlier the same day, before 0045 was applied; the Cloudflare `Workers Builds` check runs on a11634fd (#324) and f8ffb999
+  concluded `failure` (likely the migration gate, `docs/runbooks/deploy.md`; the build log was not read). The next push to
+  `main` reruns the builds.
 
 ## 2. In flight, and what each is waiting on
 
