@@ -10,8 +10,8 @@
 // endings are kept, and a shebang stays on line 1 with the header directly under it.
 //
 // Not touched, by design:
-//  - the two wrangler-generated `worker-configuration.d.ts` files: LICENSE.md section 1 says they are Apache-2.0 only and not ours
-//    to relicense, and `wrangler types` rewrites them, so a header would vanish on the next run;
+//  - the wrangler-generated `apps/api/src/worker-configuration.d.ts`: LICENSE.md section 1 says it is Apache-2.0 only and not ours
+//    to relicense, and `wrangler types` rewrites it, so a header would vanish on the next run;
 //  - a file that already names a copyright holder in its first 15 lines (a third-party file keeps its own notice).
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -20,7 +20,7 @@ const EXPRESSION = "MIT OR Apache-2.0";
 const WINDOW = 15;
 const SLASH = new Set(["ts", "tsx", "js", "mjs", "cjs", "jsx"]);
 const HASH = new Set(["py", "sh"]);
-const NEVER = new Set(["apps/api/src/worker-configuration.d.ts", "apps/web/worker-configuration.d.ts"]);
+const NEVER = new Set(["apps/api/src/worker-configuration.d.ts"]);
 
 const check = process.argv.includes("--check");
 const files = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 })

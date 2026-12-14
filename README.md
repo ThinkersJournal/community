@@ -265,8 +265,8 @@ runbook below.
 | --- | --- |
 | Root directory | `apps/web` |
 | Build command | `pnpm install --frozen-lockfile && pnpm --filter @thinkersjournal/web build` |
-| Deploy command | `npx cf deploy --prebuilt` (adapter 15; **dashboard change pending**, see `docs/runbooks/deploy.md`, "The `web` Worker deploys with `cf`") |
-| Non-production branch deploy command | `npx cf workers versions create --prebuilt` |
+| Deploy command | `if [ -f cloudflare.config.ts ]; then npx cf deploy --prebuilt; else npx wrangler deploy; fi` (adapter 15; **dashboard change pending**, see `docs/runbooks/deploy.md`, "The `web` Worker deploys with `cf`") |
+| Non-production branch deploy command | `if [ -f cloudflare.config.ts ]; then npx cf workers versions create --prebuilt; else npx wrangler versions upload; fi` |
 | Watch paths | `apps/web/**`, `packages/shared/**`, `packages/markdown/**` |
 | Secrets | **`PURGE_SECRET`** (new in M1 — byte-identical to the api's), via `wrangler secret put PURGE_SECRET --name thinkersjournal-web` |
 | Bindings (M1) | `API` (Service Binding → `thinkersjournal-api`) · Workers Cache (`cache: { enabled: true }` + the Astro cache provider in `astro.config.mjs`) — see the gate on the cache off-switch. All declared in `apps/web/cloudflare.config.ts` |
@@ -537,9 +537,9 @@ Check every box before the first production deploy.
       **SHARES CACHE ENTRIES** with the custom domain at the same Worker version, so
       leaving it on means a `workers.dev` request can fill an entry served under the
       real domain. This also closes M0's "the api has a public workers.dev URL" finding
-      — the api's only entry becomes the Service Binding from `web`. (Neither
-      `apps/api/wrangler.jsonc` (`workers_dev`) nor `apps/web/cloudflare.config.ts` (`workersDev`) necessarily sets it, so
-      Cloudflare defaults it to `true` — this is an active change, not a confirmation.)
+      — the api's only entry becomes the Service Binding from `web`. (`apps/api/wrangler.jsonc`
+      sets `"workers_dev": false`. `apps/web/cloudflare.config.ts` sets nothing, so web gets the
+      default, which is on while it declares no route: closing it is an active change.)
       ⚠️ **It also removes `pnpm smoke:deploy`'s access.** Run every real-infra
       validation BEFORE closing the public URL, or against a staging Worker that keeps one.
 - [ ] **The `web` Worker's custom domain `community.thinkersjournal.com` is attached at

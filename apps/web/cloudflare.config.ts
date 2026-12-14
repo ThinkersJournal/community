@@ -133,8 +133,10 @@ export default defineConfig({
       }),
 
       // The web half of the counting kill switch (spec §3.1): "off" makes the
-      // purge page pass a no-op. A dashboard edit is reset by the next deploy
-      // (`cf deploy` 1.1.0 does not keep dashboard vars; it does keep secrets).
+      // purge page pass a no-op. ⚠️ A dashboard edit can make the NEXT CI DEPLOY
+      // ABORT: `cf deploy` 1.1.0 is strict when non-interactive, so a remote
+      // conflict stops it where `wrangler deploy` carried on. See
+      // docs/runbooks/deploy.md, "`cf deploy` aborts on remote changes".
       SECURITY_COUNTING: bindings.text("on"),
 
       // Build identity, read by GET /health/build. Cloudflare's version registry

@@ -106,37 +106,67 @@ and only then for both Workers.
 **Status: not done.** `web` is configured by `apps/web/cloudflare.config.ts` and builds to
 `apps/web/.cloudflare/output/v1/`. The `api` Worker is unchanged and stays on wrangler.
 
-In **Workers & Pages → `thinkersjournal-web` → Settings → Builds**:
+In **Workers & Pages → `thinkersjournal-web` → Settings → Builds**, make this change **BEFORE
+the merge** (and preferably before the branch is pushed, so its non-production build uses it).
+Root directory (`apps/web`) and build command stay.
 
-| Setting | Before | After |
-|---|---|---|
-| Root directory | `apps/web` | unchanged |
-| Build command | gate `&&` the current command (includes `pnpm --filter @thinkersjournal/web build`) | unchanged |
-| Deploy command | `npx wrangler deploy` | `npx cf deploy --prebuilt` |
-| Non-production branch deploy command | `npx wrangler versions upload` | `npx cf workers versions create --prebuilt` |
+Deploy command (was `npx wrangler deploy`):
+
+```
+if [ -f cloudflare.config.ts ]; then npx cf deploy --prebuilt; else npx wrangler deploy; fi
+```
+
+Non-production branch deploy command (was `npx wrangler versions upload`):
+
+```
+if [ -f cloudflare.config.ts ]; then npx cf workers versions create --prebuilt; else npx wrangler versions upload; fi
+```
+
+Each picks the tool from the code being built, so old and new code both deploy correctly.
+
+⚠️ **This assumes the root directory is `apps/web`**, which is not verified here: check it
+first. From any other directory the test is false and `wrangler` runs on the new code, where
+it finds no Wrangler config and may auto-configure the project instead of failing
+(`wrangler setup --dry-run` 4.173.1 there proposes `astro add cloudflare` and
+`wrangler deploy`), deploying a `web` without its bindings. Also check the "was" values
+against the dashboard.
 
 Keep `--prebuilt`: without it `cf` builds again itself, not through `scripts/build-web.mjs`.
-Check the "Before" column against the dashboard; it is not recorded in this repo except the
-root directory, build command and deploy command in `README.md`.
-
-⚠️ **Make the change at the same time as the merge, with no other push in between.** The new
-command does not work on the old code, and the old command must not run on the new code:
-`wrangler` finds no Wrangler config in `apps/web` and may auto-configure the project instead of
-failing (`wrangler setup --dry-run` 4.173.1 there proposes `astro add cloudflare` and
-`wrangler deploy`), which would deploy a `web` without its bindings. A non-production build of
-this change run before the dashboard edit uses the old command; do not let it run `deploy`.
 
 After the first build, read `GET /health/build` for a new `web` version, check `/` renders (the
 `API` binding), and read the Worker's bindings, its `PURGE_SECRET` secret and its
-`workers.dev` setting in the dashboard.
+`workers.dev` setting in the dashboard. **Then check that the next CI deploy does not abort**
+(see below).
 
 **Not verified** (no command here touched the account; only `--dry-run` was run): that the
-Workers Builds token and account variables authenticate `cf`; that `cf deploy` asks nothing
-in Workers Builds (`--force` exists for a CI upload that conflicts with remote changes); and
-that the first `cf` upload keeps the existing `PURGE_SECRET` (`cf` 1.1.0's code sends
-`keepSecrets: true`).
+Workers Builds token and account variables authenticate `cf`; that the dashboard runs the
+`if` line in a shell; that the first `cf` upload is not itself refused as a conflict; and that
+it keeps the existing `PURGE_SECRET` (`cf` 1.1.0's code sends `keepSecrets: true`).
 
-**Back out:** restore the two commands and revert the change in the same push.
+**Back out:** revert the change. The two commands can stay.
+
+### `cf deploy` aborts on remote changes
+
+`wrangler deploy` warned and carried on in CI. `cf` 1.1.0 does not: without a terminal,
+`cf deploy` **aborts** (exit 1, "Aborting the upload operation because of conflicts") unless
+`--force` is passed, and `cf workers versions create` is always strict. By `cf`'s code the
+conflicts include a dashboard edit that the upload would undo (for example
+`SECURITY_COUNTING`) and a Worker last deployed through the script API, which may be how
+`scripts/auto-rollback.sh`'s deployment is recorded. How Cloudflare's side records either is
+**not verified**.
+
+So **after the first `cf` deploy, after any auto-rollback and after any dashboard edit of
+`web`**, someone checks that the next CI deploy does not abort. If it does:
+
+1. **A dashboard edit:** revert it in the dashboard (or land the same value in
+   `apps/web/cloudflare.config.ts`, if `cf` then sees no difference), and retry the build.
+2. **Otherwise,** read the conflict in the build log, and if `main` should overwrite it, run
+   `npx cf deploy --prebuilt --force` by hand from `apps/web`, after
+   `pnpm --filter @thinkersjournal/web build` on a clean checkout of `main` **with the same
+   build variables as Workers Builds** (without `PUBLIC_TURNSTILE_SITE_KEY` the build ships
+   the dummy Turnstile token). `--force` discards the remote changes.
+
+Do not add `--force` to the dashboard command: it would overwrite remote changes on every push.
 
 ## Shipping a PR with an additive migration
 
@@ -322,10 +352,12 @@ today.
 
 `SECURITY_COUNTING` (api and web; "off" is the counting kill switch),
 `SECURITY_ALERTS_ENABLED` and `ACCOUNT_NOTICES_ENABLED` (api) live in each
-Worker's `wrangler.jsonc` `vars` (so does `LOGIN_CHALLENGE`, which has its own
-section below). Flipping one is a one-line PR plus a deploy.
-A dashboard edit works as an emergency stop, but **the next `wrangler deploy`
-resets it to the file's value.**
+config: the api's in `apps/api/wrangler.jsonc` `vars` (so is `LOGIN_CHALLENGE`, which has its
+own section below), web's `SECURITY_COUNTING` in `apps/web/cloudflare.config.ts`
+(`bindings.text`). Flipping one is a one-line PR plus a deploy.
+A dashboard edit works as an emergency stop. **On the api, the next `wrangler deploy`
+resets it to the file's value. On web, the next CI deploy can abort instead** (see
+["`cf deploy` aborts on remote changes"](#cf-deploy-aborts-on-remote-changes)).
 
 Deploy order for the first deploy: the api (which creates the two Durable
 Object classes, migration `v4`) before the web Worker (which binds the api's
@@ -515,7 +547,8 @@ Use these steps instead, in order, stopping at the first one that is enough:
 
 1. **Stop counting.** Set `SECURITY_COUNTING="off"` on BOTH Workers (api and
    web). In an emergency, edit it in the dashboard, then land the same change as
-   a one-line PR, because the next `wrangler deploy` resets the dashboard value
+   a one-line PR (`apps/api/wrangler.jsonc` and `apps/web/cloudflare.config.ts`): the next
+   api `wrangler deploy` resets a dashboard value, and the next web CI deploy can abort on it
    (see the flags section above). Counting is the only thing PR 1 turns on:
    `SECURITY_ALERTS_ENABLED` and `ACCOUNT_NOTICES_ENABLED` are already `"0"`.
 2. **Revert behaviour, keep the classes.** Revert the wiring only: the

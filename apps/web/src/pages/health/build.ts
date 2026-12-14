@@ -37,7 +37,7 @@ export const GET: APIRoute = (context) => {
   // Same trap as src/lib/api.ts's and internal/purge.ts's headers.
   //
   // ⚠️ NO `meta ? ... : null` TERNARY: `CF_VERSION_METADATA` is a REQUIRED
-  // binding (declared non-optional in worker-configuration.d.ts), so `meta`
+  // binding (non-optional in the generated types), so `meta`
   // is never falsy — that ternary was flagged as an always-truthy no-op
   // conditional and rightly so. `sha`, not `version`, is the field that can
   // genuinely be absent (PUBLIC_BUILD_SHA is only set on success).
