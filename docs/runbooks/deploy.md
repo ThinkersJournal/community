@@ -101,9 +101,11 @@ curl -s https://community.thinkersjournal.com/health/schema?migration=0001_users
 Only once that returns as expected is it safe to make the dashboard change,
 and only then for both Workers.
 
-## The web Worker deploys with `cf` (`@astrojs/cloudflare` 15): dashboard change (CireSnave)
+## The web Worker deploys with `cf` (`@astrojs/cloudflare` 15): dashboard change
 
-**Status: not done.** `web` is configured by `apps/web/cloudflare.config.ts` and builds to
+**Status: the deploy command was changed by the PM on 2026-12-14, before the merge** (root directory
+`apps/web`; there is no non-production branch trigger). Its `wrangler` path deployed `7e03fe8`
+(`GET /health/build`, 2026-12-15); the `cf` path first runs on this change's merge. `web` is configured by `apps/web/cloudflare.config.ts` and builds to
 `apps/web/.cloudflare/output/v1/`. The `api` Worker is unchanged and stays on wrangler.
 
 In **Workers & Pages → `thinkersjournal-web` → Settings → Builds**, make this change **BEFORE
