@@ -3,6 +3,11 @@
 All five workspace packages carry one version number. The log starts at 0.1.68; earlier history is in `git log`
 (subjects name the PR). Pre-1.0, a breaking change moves the second number.
 
+## 0.1.167 — css-what override for three Dependabot alerts, weekly npm bumps
+
+- `css-what` is forced to `^8.1.0` through a pnpm override (GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff). It reaches the build through `svgo` 4.1.0, the latest release, which still pins `^7`. Checked by optimising one SVG with style selectors under 7.0.0 and 8.1.0: identical output.
+- Weekly npm bumps from Dependabot #344: `astro` 7.5.1, `@playwright/test` 1.66.0, `@types/node` 26.6.12; `pnpm-lock.yaml` regenerated. `@astrojs/cloudflare` stays at 14.4.10: 15.0.0 replaces the Wrangler configuration and deploy path (`docs/ROADMAP.md` row R14 is the migration).
+
 ## 0.1.166 — dependencies and docs
 
 Weekly npm updates: wrangler 4.173.1, `@cloudflare/vitest-plugin` 1.11.3, shiki and `@shikijs/*` 4.6.1, `@fontsource-variable/*` 5.3.2. TypeScript stays on 6.0.3 (docs/ROADMAP.md section 4), and `.github/dependabot.yml` now ignores its major versions. An internal research note moved out of the repository; docs/ROADMAP.md and the M3 plan and spec no longer point to it, and the docs/ROADMAP.md header was re-read at current main. Migration 0045 is recorded as applied in docs/runbooks/deploy.md.
