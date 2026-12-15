@@ -265,7 +265,7 @@ runbook below.
 | --- | --- |
 | Root directory | `apps/web` |
 | Build command | `pnpm install --frozen-lockfile && pnpm --filter @thinkersjournal/web build` |
-| Deploy command | `if [ -f cloudflare.config.ts ]; then npx cf deploy --prebuilt; else npx wrangler deploy; fi` (adapter 15; **dashboard change pending**, see `docs/runbooks/deploy.md`, "The `web` Worker deploys with `cf`") |
+| Deploy command | `if [ -f cloudflare.config.ts ]; then npx cf deploy --prebuilt; else npx wrangler deploy; fi` (adapter 15; the dashboard command was set on 2026-12-14; see `docs/runbooks/deploy.md`, "The `web` Worker deploys with `cf`") |
 | Non-production branch deploy command | `if [ -f cloudflare.config.ts ]; then npx cf workers versions create --prebuilt; else npx wrangler versions upload; fi` |
 | Watch paths | `apps/web/**`, `packages/shared/**`, `packages/markdown/**` |
 | Secrets | **`PURGE_SECRET`** (new in M1 — byte-identical to the api's), via `wrangler secret put PURGE_SECRET --name thinkersjournal-web` |
