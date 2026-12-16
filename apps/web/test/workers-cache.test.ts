@@ -2,9 +2,9 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import cacheProviderFactory from "@astrojs/cloudflare/cache/provider";
-import { parse } from "jsonc-parser";
 import { describe, expect, it } from "vitest";
 
 /**
@@ -23,7 +23,7 @@ import { describe, expect, it } from "vitest";
  *   2. `cross_version_cache`. The Worker version is part of the Workers Cache
  *      key BY DEFAULT, and that default is the ONLY thing that makes
  *      `PIPELINE_VERSION`'s promise true — see the block comment in
- *      wrangler.jsonc. Setting `cross_version_cache: true` would silently turn
+ *      cloudflare.config.ts. Setting `crossVersionCache: true` would silently turn
  *      "a sanitizer fix invalidates every cached render on deploy" into
  *      fiction, while every test still passed. The second block is a
  *      default-deny backstop against exactly that one-word change.
@@ -32,10 +32,6 @@ import { describe, expect, it } from "vitest";
  * shipped 2026-07-06 and Astro's CDN cache-provider API is flagged
  * EXPERIMENTAL. A version bump that changes either shape must fail HERE, loudly,
  * rather than in production as a quiet cost regression or a stale-content bug.
- *
- * `jsonc-parser` is a devDependency for exactly one reason: wrangler.jsonc has
- * comments, so `JSON.parse` cannot read it, and stripping comments with a regex
- * would corrupt any string containing `//` (every URL in that file, for one).
  */
 
 describe("the INSTALLED @astrojs/cloudflare cache provider", () => {
@@ -168,7 +164,7 @@ describe("⚠️ the adapter's DEFAULT-DENY stamp — the basis of 'no authed HT
     );
   });
 
-  it("still gates that stamp on the configured provider, not on wrangler's flag", () => {
+  it("still gates that stamp on the configured provider, not on the config's cache flag", () => {
     // `cacheProviderEnabled` traces to `needsWorkerCache =
     // config.cache?.provider?.name === "cloudflare"` (@astrojs/cloudflare
     // dist/index.js). It is the ASTRO config that arms the stamp — which is why
@@ -178,57 +174,63 @@ describe("⚠️ the adapter's DEFAULT-DENY stamp — the basis of 'no authed HT
   });
 });
 
-describe("wrangler.jsonc — the Workers Cache lever", () => {
-  type CacheBlock = { enabled?: boolean; cross_version_cache?: boolean };
-  const config = parse(readFileSync(join(import.meta.dirname, "../wrangler.jsonc"), "utf8")) as {
-    cache?: CacheBlock;
-    compatibility_date?: string;
-    env?: Record<string, { cache?: CacheBlock }>;
-  };
+type CacheBlock = { enabled?: boolean; crossVersionCache?: boolean };
+type WebConfig = { worker: { cache?: CacheBlock; compatibilityDate?: string } };
 
-  /**
-   * Every `cache` block in the file, top-level AND per-environment.
-   *
-   * ⚠️ NOT just the top level. Wrangler's schema hangs `CacheOptions` off BOTH
-   * `RawConfig.cache` and `RawEnvironment.cache`, and Cloudflare documents the
-   * per-environment override as the TYPICAL pattern — so `env.production.cache.
-   * cross_version_cache: true` is the single most likely way this ever gets set,
-   * and a top-level-only guard cannot see it.
-   */
-  const cacheBlocks: Array<[string, CacheBlock]> = [
-    ...(config.cache ? [["cache", config.cache] as [string, CacheBlock]] : []),
-    ...Object.entries(config.env ?? {}).flatMap(([name, env]) =>
-      env?.cache ? [[`env.${name}.cache`, env.cache] as [string, CacheBlock]] : [],
-    ),
-  ];
+describe("cloudflare.config.ts — the Workers Cache lever", () => {
+  async function load(): Promise<WebConfig> {
+    return (await import("../cloudflare.config")).default as unknown as WebConfig;
+  }
 
-  it("has the cache ENABLED", () => {
-    expect(config.cache?.enabled).toBe(true);
+  it("has the cache ENABLED", async () => {
+    expect((await load()).worker.cache?.enabled).toBe(true);
   });
 
-  it("⚠️ sets `cross_version_cache` NOWHERE — top level or any env — so the Worker version stays in the cache key", () => {
+  it("⚠️ sets `crossVersionCache` NOWHERE, so the Worker version stays in the cache key", async () => {
     // ⚠️ DO NOT "FIX" THIS BY ENABLING IT. Worker-version-in-key is what makes a
     // markdown-pipeline change (a rehype-sanitize CVE patch, a schema
     // tightening, a PIPELINE_VERSION bump) atomically invalidate EVERY cached
     // render on deploy — because from T13/T15 the pipeline is bundled INTO this
     // Worker, so changing it changes the version, and every entry goes cold.
-    // Turning cross_version_cache on would share entries across versions and
+    // Turning crossVersionCache on would share entries across versions and
     // leave the old, vulnerable renders being served by the new, patched code.
     // That is the difference between "a sanitizer fix ships instantly" and "a
     // sanitizer fix ships in an hour, maybe". The cost is a cold cache per
     // deploy. Pay it.
-    //
-    // Asserted over EVERY cache block, not just the top one — see `cacheBlocks`.
-    expect(cacheBlocks.length).toBeGreaterThan(0);
-    for (const [where, block] of cacheBlocks) {
-      expect(block, `${where} must not set cross_version_cache`).not.toHaveProperty("cross_version_cache");
-    }
+    const config = await load();
+    // ⚠️ A config FUNCTION (`defineConfig(({ mode }) => …)`) could set it for one
+    // mode only and hide it from this read, so the export must stay a plain object.
+    expect(typeof config).toBe("object");
+    expect(config.worker.cache).toBeDefined();
+    expect(config.worker.cache).not.toHaveProperty("crossVersionCache");
   });
 
-  it("has a compatibility_date at or after Workers Cache's 2026-07-06 ship date", () => {
+  it("has a compatibilityDate at or after Workers Cache's 2026-07-06 ship date", async () => {
     // ISO-8601 dates compare correctly as strings.
-    expect(config.compatibility_date).toBeDefined();
-    expect(config.compatibility_date! >= "2026-07-06").toBe(true);
+    const { compatibilityDate } = (await load()).worker;
+    expect(compatibilityDate).toBeDefined();
+    expect(compatibilityDate! >= "2026-07-06").toBe(true);
+  });
+
+  it("⚠️ the INSTALLED adapter only injects a cache block when ours is absent, so `enabled: false` is an off switch", async () => {
+    // cloudflare.config.ts documents this. Adapter 14 rewrote `false` to `true`;
+    // if a bump brings that back, the documented off switch is silently gone.
+    const adapterRoot = dirname(createRequire(import.meta.url).resolve("@astrojs/cloudflare/package.json"));
+    const { cloudflareConfigCustomizer } = (await import(
+      pathToFileURL(join(adapterRoot, "dist/cloudflare-config.js")).href
+    )) as {
+      cloudflareConfigCustomizer: (options: object) => (config: object) => { worker: { cache?: CacheBlock } };
+    };
+    const customize = cloudflareConfigCustomizer({
+      needsWorkerCache: true,
+      needsSessionKVBinding: false,
+      imagesBindingName: false,
+    });
+    const cacheFor = (cache?: CacheBlock) => customize({ worker: { name: "x", ...(cache ? { cache } : {}) } }).worker.cache;
+
+    expect(cacheFor()).toEqual({ enabled: true });
+    expect(cacheFor({ enabled: false })).toEqual({ enabled: false });
+    expect(cacheFor({ enabled: true })).toEqual({ enabled: true });
   });
 
   it("⚠️ enables the cache ONLY together with astro.config.mjs's provider", async () => {
@@ -237,10 +239,10 @@ describe("wrangler.jsonc — the Workers Cache lever", () => {
     // The adapter stamps `Cloudflare-CDN-Cache-Control: no-store` on every
     // response that did not opt in via `Astro.cache.set(...)` — but ONLY when a
     // provider named "cloudflare" is configured here (`needsWorkerCache` in
-    // @astrojs/cloudflare/dist/index.js:119 -> dist/utils/handler.js:78). That
+    // @astrojs/cloudflare/dist/index.js -> dist/utils/response.js). That
     // stamp is the DEFAULT-DENY the whole design leans on.
     //
-    // So `"cache": { "enabled": true }` WITHOUT this provider is the one
+    // So `cache: { enabled: true }` WITHOUT this provider is the one
     // genuinely unsafe combination: no stamp, no directives, and Workers Cache
     // falls back to RFC 9111 heuristic freshness — every 200 stored for TWO
     // HOURS, cookies neither keyed nor bypassed. Deleting one line in
@@ -250,7 +252,7 @@ describe("wrangler.jsonc — the Workers Cache lever", () => {
       cache?: { provider?: { name?: string } };
     };
     expect(astroConfig.cache?.provider?.name).toBe("cloudflare");
-    expect(config.cache?.enabled).toBe(true);
+    expect((await load()).worker.cache?.enabled).toBe(true);
     // ⚠️ 60s, NOT the 5s default — and the reason is genuine work, not a flaky
     // machine. `import("../astro.config.mjs")` cold-loads the @astrojs/cloudflare
     // adapter graph (astro.config.mjs's own imports), which is heavy enough to sit

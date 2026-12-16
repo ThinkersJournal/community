@@ -86,7 +86,7 @@ describe("⚠️ the purge route is ROUTABLE (not just correct)", () => {
   // with slack: if Astro's rules shift, or `prerender = false` is dropped from the
   // route, they stay green while the route dies exactly as it did before. This
   // greps the real built manifest. Skipped without a build (a fresh clone has no
-  // dist/), which is why it backs the location tests up rather than replacing them;
+  // build output), which is why it backs the location tests up rather than replacing them;
   // `pnpm exec playwright test` always builds first, so CI does exercise it.
   it.skipIf(!serverBuilt)(
     "is present in the BUILT server manifest (the only real proof)",
@@ -94,7 +94,7 @@ describe("⚠️ the purge route is ROUTABLE (not just correct)", () => {
       const manifest = readRouteManifest();
       expect(
         manifest.includes('"route":"/internal/purge"'),
-        'dist/server has no "route":"/internal/purge" anywhere under it. The route did not survive the build — Astro dropped it (an "_"-prefixed segment?) or it was moved. api will POST into a 404 and every purge will silently fail.',
+        'The built server bundle has no "route":"/internal/purge" anywhere in it. The route did not survive the build — Astro dropped it (an "_"-prefixed segment?) or it was moved. api will POST into a 404 and every purge will silently fail.',
       ).toBe(true);
     },
   );

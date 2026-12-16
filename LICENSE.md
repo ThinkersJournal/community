@@ -35,11 +35,13 @@ together with the repository's engineering documentation under `docs/` — **exc
 `docs/legal/`, which Section 2 routes to Section 3 and which this grant does not reach.**
 
 ⚠️ **Except the generated Workers type definitions, which are not ours to license.**
-`apps/api/src/worker-configuration.d.ts` and `apps/web/worker-configuration.d.ts` are emitted
-by `wrangler types` and carry **Copyright (c) Cloudflare** and **Copyright (c) Microsoft
-Corporation**, licensed **Apache-2.0 only**. They are checked in so the build reproduces
-without a `wrangler` run; they remain under their own terms, and the dual grant above does
-**not** reach them. Relicensing them under MIT would be asserting a grant nobody here holds.
+`apps/api/src/worker-configuration.d.ts` is emitted
+by `wrangler types` and carries **Copyright (c) Cloudflare** and **Copyright (c) Microsoft
+Corporation**, licensed **Apache-2.0 only**. It is checked in so the build reproduces
+without a `wrangler` run; it remains under its own terms, and the dual grant above does
+**not** reach it. Relicensing it under MIT would be asserting a grant nobody here holds.
+(`apps/web/worker-configuration.d.ts` is hand-written, not generated, and is covered by the
+grant above.)
 
 ## 2. User Content — not ours to license, and not covered by this file
 

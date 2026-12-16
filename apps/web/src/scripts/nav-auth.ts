@@ -77,7 +77,7 @@ export function initNavAuth(): void {
       outAll.textContent = "Sign out everywhere";
       outAll.addEventListener("click", () => void signOutAll(me.csrfToken));
 
-      // NOT slot.append(a, b, c): worker-configuration.d.ts (wrangler's ambient
+      // NOT slot.append(a, b, c): the generated runtime types (the ambient
       // globals for the HTMLRewriter API) declares its own global `Element`
       // with an `append(content, options?)` overload that merges into DOM's
       // `Element`/`HTMLElement`, making `.append()` fail to typecheck here for

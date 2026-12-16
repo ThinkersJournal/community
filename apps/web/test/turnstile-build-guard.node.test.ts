@@ -137,6 +137,19 @@ describe("⚠️ THE #89 SCENARIO ITSELF — assertTurnstileKeySetOnDeploy is th
 });
 
 describe("assertNoDummyTokenLeak — the SECONDARY, belt-and-braces check", () => {
+  it("⚠️ throws when the directory to scan does not exist, key or no key — never a scan of nothing", () => {
+    const missing = join(dir, "not-built");
+    expect(() => assertNoDummyTokenLeak(missing, {})).toThrow(/does not exist/);
+    expect(() => assertNoDummyTokenLeak(missing, { PUBLIC_TURNSTILE_SITE_KEY: "k" })).toThrow(/does not exist/);
+  });
+
+  it("skips source maps, which carry the page SOURCE, but still reads the code beside them", () => {
+    writeFileSync(join(dir, "chunk.mjs.map"), 'value="dummy-token"');
+    expect(() => assertNoDummyTokenLeak(dir, { PUBLIC_TURNSTILE_SITE_KEY: "k" })).not.toThrow();
+    writeFileSync(join(dir, "chunk.mjs"), 'value="dummy-token"');
+    expect(findDummyTokenLeak(dir)).toEqual(["chunk.mjs"]);
+  });
+
   it("throws when PUBLIC_TURNSTILE_SITE_KEY is set AND the fallback leaked anyway (DCE-not-firing case)", () => {
     writeFileSync(join(dir, "chunk.mjs"), 'value="dummy-token"');
     expect(() =>

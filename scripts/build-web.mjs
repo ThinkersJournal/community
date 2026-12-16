@@ -19,8 +19,10 @@
  *
  *   1. `astro build` (via @astrojs/cloudflare -> @cloudflare/vite-plugin) spawns
  *      workerd child processes and NEVER REAPS THEM. They outlive the build,
- *      end up orphaned, and keep open handles on `apps/web/dist`. Measured: a
+ *      end up orphaned, and keep open handles on the build output. Measured: a
  *      clean build leaves 4 behind.
+ *      (Measured on adapter 14, whose output was `apps/web/dist`; adapter 15
+ *      writes `apps/web/.cloudflare/output`. The reaping is kept either way.)
  *   2. Astro's `emptyDir` therefore gets EPERM from `fs.rmSync` on the locked
  *      directory, and its Windows EPERM fallback calls
  *      `fs.rmdirSync(p, { recursive: true })` — which Node 26 REMOVED. The
@@ -30,16 +32,13 @@
  *     rm -rf dist; astro build   -> OK,   leaves 4 workerd alive
  *     astro build (immediately)  -> FAILS with the message above
  *
- * Neither half is ours to fix: astro@7.0.9 is the latest release, and
- * @cloudflare/vite-plugin is pinned to 1.44.0 by wrangler's peer range (see
- * task-18-report.md §1 — bumping it splits the repo across two wrangler
- * versions, which one dev server cannot tolerate).
+ * Neither half is ours to fix.
  *
  * ─────────────────────────────────────────────────────────────────────────────
  * WHAT THIS DOES — fix the LEAK, rather than mop up after it
  * ─────────────────────────────────────────────────────────────────────────────
  *
- *   0. (#89 follow-up) FAIL FAST, before touching `dist` or spawning
+ *   0. (#89 follow-up) FAIL FAST, before touching the output or spawning
  *      anything, if this is a genuine Cloudflare Workers Builds run
  *      (`WORKERS_CI === "1"`, injected by Cloudflare itself — NOT the bare
  *      `CI` var, which this repo's own GitHub Actions CI also sets) with no
@@ -55,17 +54,21 @@
  *      is unavailable in the real build container (unverified — this repo
  *      has never actually deployed through Workers Builds with this in
  *      place; see health-build.ts's header for what that leaves open).
- *   1. Remove `apps/web/dist` (astro's own emptyDir is disabled via
- *      `vite.build.emptyOutDir: false` in astro.config.mjs, precisely so its
- *      broken code path is never reached; THIS is what cleans the output).
+ *   1. Remove `apps/web/.cloudflare/output` and `.cloudflare/local` (astro's own
+ *      emptyDir is disabled via `vite.build.emptyOutDir: false` in
+ *      astro.config.mjs, precisely so its broken code path is never reached;
+ *      THIS is what cleans the output).
  *   2. Snapshot which workerd processes are already running.
  *   3. Run `astro build`.
  *   4. Kill only the workerd processes that appeared DURING step 3.
- *   5. (#89 follow-up, SECONDARY) If the build succeeded AND
- *      `PUBLIC_TURNSTILE_SITE_KEY` is set, fail if the built output still
- *      contains the dev/e2e-only Turnstile `dummy-token` fallback anyway —
- *      belt-and-braces for step 0 having passed but the fallback leaking
- *      through some other path (DCE not firing, a future hardcoded copy).
+ *   5. (#89 follow-up, SECONDARY) If the build succeeded: fail if the output
+ *      directory is missing; and, when `PUBLIC_TURNSTILE_SITE_KEY` is set, fail
+ *      if the built output still contains the dev/e2e-only Turnstile
+ *      `dummy-token` fallback anyway — belt-and-braces for step 0 having passed
+ *      but the fallback leaking through some other path (DCE not firing, a
+ *      future hardcoded copy).
+ *   6. Write `.cloudflare/local/wrangler.json` for `wrangler dev`
+ *      (apps/web/scripts/local-wrangler-config.mjs). Local and e2e only.
  *
  * ⚠️ STEP 4 IS SCOPED BY DIFF, AND THAT PRECISION IS THE WHOLE POINT. An earlier
  * version of this script killed every workerd under this repo before building.
@@ -77,7 +80,7 @@
  *
  * Because the leak is now cleaned up by the build that caused it, the steady
  * state has zero strays and step 1 always succeeds. If step 1 ever fails, it is
- * a genuine, human-actionable situation (a dev server holding dist, or a leak
+ * a genuine, human-actionable situation (a dev server holding the output, or a leak
  * from a build that was killed mid-flight) and it is reported as such.
  */
 import { execFileSync, spawnSync } from "node:child_process";
@@ -93,7 +96,8 @@ import {
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, "..");
 const webDir = path.join(repoRoot, "apps", "web");
-const distDir = path.join(webDir, "dist");
+const outputDir = path.join(webDir, ".cloudflare", "output");
+const localDir = path.join(webDir, ".cloudflare", "local");
 
 // ---- 0. Turnstile deploy-build guard (#89 follow-up), PRIMARY check --------
 // Runs FIRST, before anything else in this script — see this file's header
@@ -228,7 +232,8 @@ function repoWorkerdPids() {
 }
 
 // ---- 1. Clean the output directory -----------------------------------------
-if (fs.existsSync(distDir)) {
+for (const dir of [outputDir, localDir]) {
+  if (!fs.existsSync(dir)) continue;
   // ⚠️ TWO conditions, and the second is the subtle one. Windows closes handles
   // asynchronously, so rm can return EPERM briefly; but a SUCCESSFUL rm is also
   // not proof, because a directory with open handles is merely marked
@@ -241,11 +246,11 @@ if (fs.existsSync(distDir)) {
 
   for (;;) {
     try {
-      fs.rmSync(distDir, { recursive: true, force: true, maxRetries: 5 });
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
     } catch (err) {
       lastError = err;
     }
-    if (!fs.existsSync(distDir)) break;
+    if (!fs.existsSync(dir)) break;
 
     if (Date.now() >= deadline) {
       const detail =
@@ -253,10 +258,10 @@ if (fs.existsSync(distDir)) {
           ? "rm reported success but the directory survives — Windows delete-pending: a handle is still open"
           : `${lastError.code}: ${lastError.message}`;
       console.error(
-        `[build-web] could not remove ${distDir}\n` +
+        `[build-web] could not remove ${dir}\n` +
           `  ${detail}\n` +
           `  Something holds a handle on it. Almost certainly a 'wrangler dev'\n` +
-          `  serving apps/web/dist/server/wrangler.json, or a workerd leaked by a\n` +
+          `  serving apps/web/.cloudflare/local/wrangler.json, or a workerd leaked by a\n` +
           `  build that was interrupted. Stop the dev server (or kill the stray\n` +
           `  workerd) and re-run.\n` +
           `  (Left to astro, this surfaces as the misleading "options.recursive\n` +
@@ -305,11 +310,17 @@ if (reaped > 0) {
 // build's partial output has nothing meaningful to assert about.
 if (build.status === 0) {
   try {
-    assertNoDummyTokenLeak(path.join(webDir, "dist"));
+    assertNoDummyTokenLeak(outputDir);
   } catch (err) {
     console.error(err.message);
     process.exit(1);
   }
+
+  // ---- 6. The `wrangler dev` config for local runs and e2e ------------------
+  // Imported here, not at the top: it needs apps/web's dependencies, and the
+  // Turnstile guard above must be able to fail before anything else runs.
+  const { writeLocalWranglerConfig } = await import("../apps/web/scripts/local-wrangler-config.mjs");
+  console.log(`[build-web] wrote ${writeLocalWranglerConfig(webDir)} (local dev and e2e only)`);
 }
 
 process.exit(build.status ?? 1);

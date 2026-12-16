@@ -76,12 +76,12 @@ jobs:
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.sha }}
         run: |
-          # A Durable Object class lifecycle change in wrangler.jsonc makes Cloudflare refuse
+          # A Durable Object class lifecycle change in a Worker config makes Cloudflare refuse
           # a rollback across it (docs/runbooks/deploy.md), so a person rolls that back.
           if [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ] \
-             && git diff --name-only "$BEFORE" "$AFTER" | grep -E '^apps/(api|web)/wrangler\.jsonc$'; then
+             && git diff --name-only "$BEFORE" "$AFTER" | grep -E '^apps/((api|web)/wrangler\.jsonc|web/cloudflare\.config\.ts)$'; then
             echo "touches_wrangler=true" >> "$GITHUB_OUTPUT"
-            echo "::warning::This push changed a wrangler.jsonc; not rolling back automatically. See docs/runbooks/deploy.md."
+            echo "::warning::This push changed a Worker config; not rolling back automatically. See docs/runbooks/deploy.md."
           else
             echo "touches_wrangler=false" >> "$GITHUB_OUTPUT"
           fi

@@ -255,7 +255,7 @@ describe("comments SSR (M2.2)", () => {
  * build (a bare `pnpm test` in CI), this is covered by the deploy gate and the
  * on-the-wire capture in the report instead of asserted vacuously.
  */
-describe("built route manifest (when dist/ is present)", () => {
+describe("built route manifest (when the build is present)", () => {
   it.runIf(serverBuilt)("contains the /[handle]/[slug] route and neither trap route", () => {
     const manifest = readRouteManifest();
     expect(manifest).toContain('"route":"/[handle]/[slug]"');
@@ -266,7 +266,7 @@ describe("built route manifest (when dist/ is present)", () => {
     expect(manifest).not.toContain('"route":"/@');
   });
 
-  it.skipIf(serverBuilt)("SKIPPED: no dist/ — reachability is deploy-gate + report-verified", () => {
+  it.skipIf(serverBuilt)("SKIPPED: no build output — reachability is deploy-gate + report-verified", () => {
     expect(serverBuilt).toBe(false);
   });
 });

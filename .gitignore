@@ -8,6 +8,7 @@ dist/
 build/
 
 # Cloudflare / Wrangler
+.cloudflare/
 .wrangler/
 .dev.vars
 .dev.vars.*

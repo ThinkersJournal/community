@@ -2,7 +2,7 @@
 /**
  * The ONLY way this app talks to the `api` Worker.
  *
- * Every call goes over the `API` Service Binding (wrangler.jsonc), i.e.
+ * Every call goes over the `API` Service Binding (cloudflare.config.ts), i.e.
  * Worker-to-Worker inside Cloudflare — never over the public internet. The api
  * has no public route; this binding is the whole surface.
  *
