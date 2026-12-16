@@ -207,11 +207,13 @@ if (Astro.request.method === "POST") {
                   instead the CSP: script-src is allowlisted to
                   challenges.cloudflare.com only (src/lib/csp.ts's signup policy).
                 */}
-                <script is:inline src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
                 <script>
                   import { initTurnstileErrorHandling } from "../scripts/turnstile-error";
                   initTurnstileErrorHandling();
                 </script>
+                {/* ⚠️ ORDER MATTERS: our callbacks first, then api.js with `defer`
+                    and no `async`. See src/scripts/turnstile-error.ts. */}
+                <script is:inline src="https://challenges.cloudflare.com/turnstile/v0/api.js" defer></script>
               </>
             )
           }

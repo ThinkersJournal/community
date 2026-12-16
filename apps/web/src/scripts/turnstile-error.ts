@@ -22,10 +22,13 @@
  * `data-error-callback` / `data-timeout-callback` are Turnstile's own
  * documented extension points — global function names the widget calls by
  * name (https://developers.cloudflare.com/turnstile/reference/client-side-rendering/).
- * They REQUIRE the callback to exist on `window` by the time Turnstile's
- * `api.js` decides to call it, which is always well after page load (an
- * error/timeout only fires once the widget has actually started), so
- * ordinary module-script execution order is sufficient — no race to guard.
+ * ⚠️ Turnstile looks the name up when it RENDERS the widget, not when the error
+ * fires. With `api.js` loaded `async`, it could render before this module ran:
+ * the callbacks were never bound, the widget threw `Uncaught TurnstileError`
+ * and the retry note stayed hidden (reproduced 2026-12-14). So every page puts
+ * the script that calls `initTurnstileErrorHandling()` BEFORE the `api.js`
+ * tag, and loads `api.js` with `defer` only: module and deferred scripts run in
+ * document order. test/turnstile-script-order.node.test.ts pins it.
  */
 declare global {
   interface Window {

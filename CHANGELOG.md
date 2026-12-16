@@ -3,6 +3,14 @@
 All five workspace packages carry one version number. The log starts at 0.1.68; earlier history is in `git log`
 (subjects name the PR). Pre-1.0, a breaking change moves the second number.
 
+## 0.1.169 — fix
+
+The Turnstile "Tap to retry" note could stay hidden: `api.js` was `async` and could render the widget before the
+page's error callbacks existed. All six pages that load the widget now define the callbacks first and load `api.js`
+with `defer` only (pinned by `apps/web/test/turnstile-script-order.node.test.ts`). The login form also gained
+`autocomplete` hints for password managers. The keyboard and WCAG 2.2 SC 3.3.8 check of the login challenge
+(ROADMAP S10) is recorded in `docs/audits/2026-12-14-login-challenge-a11y.md`.
+
 ## 0.1.168 — `web` moves to `@astrojs/cloudflare` 15 and deploys with `cf`
 
 - `@astrojs/cloudflare` 14.4.10 to 15.0.0, with `cf` 1.1.0. The `web` Worker is configured by `apps/web/cloudflare.config.ts` (replaces `apps/web/wrangler.jsonc`) and builds to `apps/web/.cloudflare/output/v1/`. The `api` Worker stays on wrangler. `compatibility_date` moves from 2026-07-13 to 2026-08-04.
