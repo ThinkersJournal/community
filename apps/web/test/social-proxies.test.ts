@@ -76,14 +76,14 @@ describe("mutating proxies forward the CSRF token + origin", () => {
   });
 });
 
-describe("built route manifest (when dist/ is present)", () => {
+describe("built route manifest (when the build is present)", () => {
   it.runIf(serverBuilt)("contains all three /api/* routes", () => {
     const manifest = readRouteManifest();
     expect(manifest).toContain('"route":"/api/follow"');
     expect(manifest).toContain('"route":"/api/unfollow"');
     expect(manifest).toContain('"route":"/api/social"');
   });
-  it.skipIf(serverBuilt)("SKIPPED: no dist/ — reachability is E2E + deploy-gate verified", () => {
+  it.skipIf(serverBuilt)("SKIPPED: no build output — reachability is E2E + deploy-gate verified", () => {
     expect(serverBuilt).toBe(false);
   });
 });

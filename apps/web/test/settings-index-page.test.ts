@@ -56,11 +56,11 @@ describe("settings/index.astro", () => {
   });
 });
 
-describe("built route manifest (when dist/ is present)", () => {
+describe("built route manifest (when the build is present)", () => {
   it.runIf(serverBuilt)("contains the /settings route", () => {
     expect(readRouteManifest()).toContain('"route":"/settings"');
   });
-  it.skipIf(serverBuilt)("SKIPPED: no dist/ — reachability is E2E + deploy-gate verified", () => {
+  it.skipIf(serverBuilt)("SKIPPED: no build output — reachability is E2E + deploy-gate verified", () => {
     expect(serverBuilt).toBe(false);
   });
 });

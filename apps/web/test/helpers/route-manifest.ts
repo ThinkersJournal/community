@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 /**
  * Shared "is this route in the BUILT server manifest" lookup, used by every
- * `describe("built route manifest (when dist/ is present)", ...)` block.
+ * `describe("built route manifest (when the build is present)", ...)` block.
  *
  * ⚠️ WHY A SHARED HELPER, AND WHY IT WALKS THE WHOLE TREE. Through
  * astro@7.2.8 / @astrojs/cloudflare@14.1.3 the route manifest lived entirely
@@ -15,8 +15,11 @@ import { join } from "node:path";
  * it. Six files duplicated the same now-wrong lookup, so it is fixed once,
  * here, by reading every `.mjs` file under `dist/server` recursively rather
  * than guessing a filename that can change again on the next bundler bump.
+ *
+ * @astrojs/cloudflare 15 moved the whole server build again, from `dist/server`
+ * to `.cloudflare/output/v1/workers/default/bundle`.
  */
-const SERVER_DIR = join(import.meta.dirname, "../../dist/server");
+const SERVER_DIR = join(import.meta.dirname, "../../.cloudflare/output/v1/workers/default/bundle");
 
 /** True only when `pnpm --filter @thinkersjournal/web build` has already run. */
 export const serverBuilt = existsSync(SERVER_DIR);
@@ -30,11 +33,11 @@ function allMjsFiles(dir: string): string[] {
 }
 
 /**
- * The concatenated text of every `.mjs` file under `dist/server`, recursed
+ * The concatenated text of every `.mjs` file under the built server bundle, recursed
  * into subdirectories (`chunks/` included). Callers grep this for
  * `"route":"/whatever"` the same way they grepped `entry.mjs` before.
  *
- * ⚠️ POSITIVE CONTROL: throws loudly if `dist/server` exists but nothing
+ * ⚠️ POSITIVE CONTROL: throws loudly if the bundle directory exists but nothing
  * under it contains a `"routeData":` marker at all. Without this, a future
  * relocation (or a build that silently produced an empty/wrong tree) would
  * make every caller's `.not.toContain(...)` assertion pass VACUOUSLY and every

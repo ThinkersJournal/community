@@ -124,13 +124,12 @@ purge **403s**, and the only symptom is an api log line — `cache purge rejecte
 content stays stale for its full 25h `maxAge+swr` window. A **mismatch between the two
 files behaves identically.** Nothing crashes; nothing turns red.
 
-> ⚠️ **This file is read at BUILD time, not at `wrangler dev` time.** The Cloudflare Vite
-> plugin (`@cloudflare/vite-plugin`, `src/dev-vars.ts`) copies it to
-> **`apps/web/dist/server/.dev.vars`** during the build — a quoted/normalized copy —
-> because `wrangler dev -c dist/server/wrangler.json` (the command below) resolves
-> `.dev.vars` next to the config it is given, which is the *generated* one. Two
-> consequences: create this file **before** building, and **rebuild after changing it**
-> or `wrangler dev` keeps serving the old value.
+> ⚠️ **This file is read at BUILD time, not at `wrangler dev` time.** The build's last step
+> (`apps/web/scripts/local-wrangler-config.mjs`) copies it to
+> **`apps/web/.cloudflare/local/.dev.vars`**, because `wrangler dev` resolves `.dev.vars`
+> next to the config it is given, which is the *generated* one. Two consequences: create this
+> file **before** building, and **rebuild after changing it** or `wrangler dev` keeps serving
+> the old value.
 
 The E2E does not depend on this file — `playwright.config.ts` passes `PURGE_SECRET` to
 **both** Workers as `--var`, so a fresh checkout is CI-safe.
@@ -141,9 +140,10 @@ The `web` Worker is server-rendered Astro; the `api` Worker is reached **only** 
 `API` Service Binding. Two things bite here, both documented at length in
 `playwright.config.ts`:
 
-- **Point wrangler at the GENERATED config**, `apps/web/dist/server/wrangler.json` — not
-  the source `apps/web/wrangler.jsonc`, which has no `main` and no `assets.directory`
-  because `@astrojs/cloudflare` injects both at build time. So **build first**.
+- **Point wrangler at the GENERATED config**, `apps/web/.cloudflare/local/wrangler.json`.
+  `web` is configured by `apps/web/cloudflare.config.ts` (`@astrojs/cloudflare` 15), which
+  wrangler cannot read; the build converts its output into that file, for local use only.
+  So **build first**.
 - **Never run `astro build` while a `wrangler dev` is alive.** The build's own workerd
   children disturb wrangler's dev registry, and the Service Binding then reports
   `[connected]` while every dispatch through it fails with `Error: Network connection
@@ -161,12 +161,12 @@ export CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_CACHED="postgres
 # 3. Both Workers in ONE process — web primary on :8787, api auxiliary (binding-only,
 #    exactly like production). This is the faithful topology; use it for hand-testing.
 cd apps/web
-pnpm exec wrangler dev -c dist/server/wrangler.json -c ../api/wrangler.jsonc --port 8787
+pnpm exec wrangler dev -c .cloudflare/local/wrangler.json -c ../api/wrangler.jsonc --port 8787
 ```
 
 > **Always use `pnpm --filter @thinkersjournal/web build`, never `astro build` directly.**
-> The build script (`scripts/build-web.mjs`) cleans `dist/` and reaps the workerd
-> processes `astro build` leaks — they keep handles on `dist/` and make every subsequent
+> The build script (`scripts/build-web.mjs`) cleans `.cloudflare/output/` and reaps the workerd
+> processes `astro build` leaks — they keep handles on the output and make every subsequent
 > build fail on Windows with the misleading `The property 'options.recursive' is no longer
 > supported`. See that script's header for the full mechanism.
 
@@ -265,10 +265,11 @@ runbook below.
 | --- | --- |
 | Root directory | `apps/web` |
 | Build command | `pnpm install --frozen-lockfile && pnpm --filter @thinkersjournal/web build` |
-| Deploy command | `npx wrangler deploy` |
+| Deploy command | `if [ -f cloudflare.config.ts ]; then npx cf deploy --prebuilt; else npx wrangler deploy; fi` (adapter 15; the dashboard command was set on 2026-12-14; see `docs/runbooks/deploy.md`, "The `web` Worker deploys with `cf`") |
+| Non-production branch deploy command | `if [ -f cloudflare.config.ts ]; then npx cf workers versions create --prebuilt; else npx wrangler versions upload; fi` |
 | Watch paths | `apps/web/**`, `packages/shared/**`, `packages/markdown/**` |
-| Secrets | **`PURGE_SECRET`** (new in M1 — byte-identical to the api's), via `wrangler secret put` |
-| Bindings (M1) | `API` (Service Binding → `thinkersjournal-api`) · Workers Cache (`cache: { enabled: true }` + the Astro cache provider in `astro.config.mjs`) — see the gate on the cache off-switch |
+| Secrets | **`PURGE_SECRET`** (new in M1 — byte-identical to the api's), via `wrangler secret put PURGE_SECRET --name thinkersjournal-web` |
+| Bindings (M1) | `API` (Service Binding → `thinkersjournal-api`) · Workers Cache (`cache: { enabled: true }` + the Astro cache provider in `astro.config.mjs`) — see the gate on the cache off-switch. All declared in `apps/web/cloudflare.config.ts` |
 
 The `API` Service Binding resolves by Worker **name** (`thinkersjournal-api`), so the api
 must be deployed first. First deploy targets `*.workers.dev` — including the api's own
@@ -279,7 +280,7 @@ first deploy is order-dependent; follow the M1 provisioning runbook below.
 > ⚠️ **Two DIFFERENT `PURGE_SECRET` sources — do not confuse them.** In **production**,
 > `web`'s secret comes from `wrangler secret put PURGE_SECRET` (injected at runtime,
 > rotatable without a rebuild). In **local `wrangler dev`**, it instead comes from
-> `apps/web/.dev.vars`, which the Cloudflare Vite plugin copies into `dist/server/` **at
+> `apps/web/.dev.vars`, which the build copies into `apps/web/.cloudflare/local/` **at
 > BUILD time** — so a local change to that file needs a rebuild to take effect (create it
 > before building; see the `apps/web/.dev.vars` note above). Either way the value must be
 > **byte-identical to the api's**, or every purge 403s silently.
@@ -292,7 +293,7 @@ wrangler r2 bucket create tj-media
 # every purge 403s silently and content is stale for up to 25 hours.
 openssl rand -base64 32                         # generate once
 cd apps/api && wrangler secret put PURGE_SECRET
-cd ../web  && wrangler secret put PURGE_SECRET
+cd ../web  && wrangler secret put PURGE_SECRET --name thinkersjournal-web
 ```
 
 | Setting | Value |
@@ -536,23 +537,22 @@ Check every box before the first production deploy.
       **SHARES CACHE ENTRIES** with the custom domain at the same Worker version, so
       leaving it on means a `workers.dev` request can fill an entry served under the
       real domain. This also closes M0's "the api has a public workers.dev URL" finding
-      — the api's only entry becomes the Service Binding from `web`. (Neither
-      `apps/api/wrangler.jsonc` nor `apps/web/wrangler.jsonc` sets `workers_dev` today, so
-      Cloudflare defaults it to `true` — this is an active change, not a confirmation.)
+      — the api's only entry becomes the Service Binding from `web`. (`apps/api/wrangler.jsonc`
+      sets `"workers_dev": false`. `apps/web/cloudflare.config.ts` sets nothing, so web gets the
+      default, which is on while it declares no route: closing it is an active change.)
       ⚠️ **It also removes `pnpm smoke:deploy`'s access.** Run every real-infra
       validation BEFORE closing the public URL, or against a staging Worker that keeps one.
 - [ ] **The `web` Worker's custom domain `community.thinkersjournal.com` is attached at
       DEPLOY time** (dashboard: *Workers & Pages → thinkersjournal-web → Settings → Domains &
       Routes → Add → Custom Domain*; or the API/CI equivalent) — **NOT** via a
-      `routes`/`custom_domain` entry in the committed `apps/web/wrangler.jsonc`. Cloudflare
+      `domains` entry in the committed `apps/web/cloudflare.config.ts`. Cloudflare
       auto-creates the proxied DNS record + edge TLS cert on attach; prereq: the
       `thinkersjournal.com` zone is in the deploying account (it already hosts the apex marketing
       Pages site + the `cdn.` R2 domain). ⚠️ **Do NOT commit a `custom_domain` route** — it breaks
       the local **two-Worker e2e harness**: `wrangler dev` presents requests under the custom host,
       the api's Origin/CSRF check then rejects every mutation (signup/publish/follow all fail), and
-      `dist/server/wrangler.json` is shared by dev+deploy so the route can't be scoped away there.
-      For IaC later, use an `env.production.routes` override (invisible to `wrangler dev`) once a
-      deploy pipeline exists. (This is what unblocks the marketing site flipping its "Open the app"
+      the generated `.cloudflare/local/wrangler.json` carries the same setting.
+      (This is what unblocks the marketing site flipping its "Open the app"
       cross-links live — they stay flag-gated OFF until this host actually resolves.)
 - [ ] **The app is a SINGLE host (`community.thinkersjournal.com`)** — no apex/`www` split for the
       app to reconcile (apex + `www` are the marketing Pages site, a different project). ⚠️ **HOST
@@ -580,16 +580,13 @@ Check every box before the first production deploy.
       the old version's entries. Expect a window where some readers still see pre-edit content
       even after a successful purge, until the old version's traffic share reaches zero. This
       is expected, not a purge-hop failure — do not "fix" it mid-rollout.
-- [ ] **The Astro cache provider is the ONLY off switch — `cache.enabled:false` does NOT
-      disable it.** The `@astrojs/cloudflare` adapter's config customizer injects
-      `{ enabled: true }` regardless, and inverts a `false` back to `true` (verified against
-      `@astrojs/cloudflare/dist/wrangler.js`; the reasoning is in `apps/web/wrangler.jsonc`).
-      So Cloudflare's documented `env.production` staging-uncached pattern SILENTLY DOES NOT
-      WORK here — the only way to turn the cache off is removing
-      `cache: { provider: cacheCloudflare() }` from `astro.config.mjs`. Re-run Task 12 Step
-      1's four checks on any bump of `astro`, `@astrojs/cloudflare`, or `wrangler` (Workers
-      Cache shipped 2026-07-06 and the Astro CDN cache-provider API is flagged experimental);
-      the verified shape is recorded in `apps/web/astro.config.mjs`'s notes block.
+- [ ] **Turning Workers Cache off: `cache: { enabled: false }` in
+      `apps/web/cloudflare.config.ts`.** `@astrojs/cloudflare` 15.0.0 passes that through (14
+      rewrote it to `true`). Never remove `cache: { provider: cacheCloudflare() }` from
+      `astro.config.mjs` while the cache is enabled: without the provider, responses that did
+      not opt in get no `no-store` and are cached for two hours, cookies notwithstanding.
+      Pinned by `apps/web/test/workers-cache.test.ts`. Re-check on any bump of `astro` or
+      `@astrojs/cloudflare`.
 - [ ] **`HYPERDRIVE_CACHED` is used by EXACTLY ONE route — `GET /public/recent`.** `rg -n
       'HYPERDRIVE_CACHED' apps/api/src` → exactly one call site, in `src/routes/public.ts`
       (`handlePublicRecent`); pinned by `apps/api/test/hyperdrive-binding-inventory.node.test.ts`.
@@ -645,7 +642,7 @@ Check every box before the first production deploy.
       manifest/route guards actually **FIRE** instead of silently skipping — most importantly
       the `/internal/purge` survival proof (`apps/web/test/purge.test.ts`), the only real check
       that a silent 404 there won't make every cache purge fail forever. A dedicated step then
-      asserts `apps/web/dist/server/entry.mjs` exists so a silent build failure can't leave the
+      asserts `apps/web/.cloudflare/output/v1/workers/default/bundle/entry.mjs` exists so a silent build failure can't leave the
       gate unsatisfied. CI also runs `pnpm --filter @thinkersjournal/markdown run check:workerd`
       (the WASM/`node:`-import gate) and the Playwright **E2E** across BOTH Workers.
 - [ ] **The remaining owner step is a staging `smoke:deploy`.** CI does **NOT** and **CANNOT**

@@ -58,10 +58,10 @@ jobs:
         run: pnpm run typecheck
 
       # ⚠️ MUST precede the test run. Several web tests are build-gated
-      # (it.skipIf(!existsSync('apps/web/dist/server/entry.mjs'))) — most
+      # (apps/web/test/helpers/route-manifest.ts's `serverBuilt`) — most
       # importantly apps/web/test/purge.test.ts's built-manifest test, the only
-      # real proof that /internal/purge survived the Astro build. Without dist/
-      # present, those guards SILENTLY SKIP. Building first makes them fire.
+      # real proof that /internal/purge survived the Astro build. Without the
+      # build output present, those guards SILENTLY SKIP. Building first makes them fire.
       - name: Build web (so build-gated tests actually fire)
         run: pnpm --filter @thinkersjournal/web build
 
@@ -69,8 +69,9 @@ jobs:
       # the build-gated guards skip and the suite go false-green.
       - name: Assert web server entry exists
         run: |
-          test -f apps/web/dist/server/entry.mjs
-          echo "OK: apps/web/dist/server/entry.mjs present — build-gated tests will fire."
+          test -f apps/web/.cloudflare/output/v1/workers/default/bundle/entry.mjs
+          test -f apps/web/.cloudflare/local/wrangler.json
+          echo "OK: the web build output is present — build-gated tests will fire."
 
       # test/hidden-controls-render.node.test.ts (apps/web) launches real
       # Playwright chromium directly — same browser binary the `e2e` job

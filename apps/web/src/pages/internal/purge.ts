@@ -51,7 +51,7 @@ export const POST: APIRoute = async (context) => {
   // ⚠️ `env` FROM `cloudflare:workers`, NOT `Astro.locals.runtime.env` — that was
   // REMOVED in Astro v6 and THROWS on access under the installed astro@7. Same
   // reasoning (and the same trap) as src/lib/api.ts's header.
-  // `PURGE_LIMITER` (wrangler.jsonc) is spent only by FAILED attempts — see
+  // `PURGE_LIMITER` (cloudflare.config.ts) is spent only by FAILED attempts — see
   // handlePurgeRequest's header for why the api's own purges never touch it.
   // Counting (security-alerting spec §2.2 item 4): a module-scoped buffer, one
   // `site` RPC per isolate per 5 s at most, flushed in THIS request's waitUntil.

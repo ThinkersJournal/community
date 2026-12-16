@@ -217,7 +217,7 @@ function renderPanel(panel: HTMLElement, page: NotificationsPage, csrfForClick: 
       row.appendChild(document.createTextNode(text));
     }
 
-    // NOT panel.append(...): worker-configuration.d.ts (wrangler's ambient
+    // NOT panel.append(...): the generated runtime types (the ambient
     // globals for the HTMLRewriter API) declares its own global `Element`
     // with an `append(content, options?)` overload that merges into DOM's
     // `Element`/`HTMLElement`, making `.append()` fail to typecheck here for

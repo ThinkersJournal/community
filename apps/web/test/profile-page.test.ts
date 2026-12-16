@@ -250,12 +250,12 @@ describe("no `_`-prefixed or `@`-prefixed segment anywhere under src/pages", () 
 /**
  * MANIFEST REACHABILITY — build-gated, same rationale as test/post-page.test.ts.
  */
-describe("built route manifest (when dist/ is present)", () => {
+describe("built route manifest (when the build is present)", () => {
   it.runIf(serverBuilt)("contains the /[handle] route", () => {
     expect(readRouteManifest()).toContain('"route":"/[handle]"');
   });
 
-  it.skipIf(serverBuilt)("SKIPPED: no dist/ — reachability is deploy-gate + report-verified", () => {
+  it.skipIf(serverBuilt)("SKIPPED: no build output — reachability is deploy-gate + report-verified", () => {
     expect(serverBuilt).toBe(false);
   });
 });

@@ -5,13 +5,14 @@ import { join } from "node:path";
 import { parse } from "jsonc-parser";
 import { describe, expect, it } from "vitest";
 
+import { readWebWorkerConfig, type WebWorkerConfig } from "./helpers/web-worker-config";
+
 /**
  * The security-alerting bindings, read from the REAL config files (plan Task 7).
  * A Node test because workerd's filesystem is virtual (vitest.config.ts); the
  * pool would create whatever it is told, so only the source can be pinned.
  */
 const API_DIR = join(import.meta.dirname, "..");
-const WEB_DIR = join(API_DIR, "../web");
 
 interface DoBinding {
   name: string;
@@ -64,20 +65,24 @@ describe("api wrangler.jsonc", () => {
   });
 });
 
-describe("web wrangler.jsonc", () => {
-  const web = read(WEB_DIR);
+describe("web cloudflare.config.ts", () => {
+  const bindingsOfType = (env: WebWorkerConfig["env"], type: string) =>
+    Object.entries(env).filter(([, binding]) => binding.type === type);
 
-  it("binds SECURITY_COUNTER cross-script to the api's class", () => {
-    expect(web.durable_objects?.bindings).toEqual([
-      { name: "SECURITY_COUNTER", class_name: "SecurityCounterDO", script_name: "thinkersjournal-api" },
+  it("binds SECURITY_COUNTER cross-script to the api's class", async () => {
+    const web = await readWebWorkerConfig();
+    expect(bindingsOfType(web.env, "durable-object")).toEqual([
+      ["SECURITY_COUNTER", { type: "durable-object", worker: "thinkersjournal-api", exportName: "SecurityCounterDO" }],
     ]);
   });
 
-  it("declares no migrations of its own (the class lives in the api)", () => {
-    expect(web.migrations).toBeUndefined();
+  it("declares no exports or migrations of its own (the class lives in the api)", async () => {
+    const web = await readWebWorkerConfig();
+    expect(web.exports).toBeUndefined();
   });
 
-  it("has the web half of the kill switch", () => {
-    expect(web.vars).toEqual({ SECURITY_COUNTING: "on" });
+  it("has the web half of the kill switch", async () => {
+    const web = await readWebWorkerConfig();
+    expect(bindingsOfType(web.env, "text")).toEqual([["SECURITY_COUNTING", { type: "text", value: "on" }]]);
   });
 });

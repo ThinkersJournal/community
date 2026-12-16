@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { parse } from "jsonc-parser";
 import { describe, expect, it } from "vitest";
 
+import { readWebWorkerConfig } from "./helpers/web-worker-config";
+
 /**
  * The login challenge's configuration, read from the REAL wrangler files (a Node
  * test for the reason test/security-bindings.node.test.ts gives: the pool's
@@ -29,7 +31,6 @@ interface Config {
 const API_DIR = join(import.meta.dirname, "..");
 const read = (dir: string): Config => parse(readFileSync(join(dir, "wrangler.jsonc"), "utf8")) as Config;
 const api = read(API_DIR);
-const web = read(join(API_DIR, "../web"));
 const byName = (name: string) => api.ratelimits?.find((l) => l.name === name);
 
 describe("login challenge: wrangler.jsonc", () => {
@@ -47,8 +48,11 @@ describe("login challenge: wrangler.jsonc", () => {
     expect(byName("LOGIN_LIMITER")?.simple).toEqual({ limit: 10, period: 60 });
   });
 
-  it("gives every ratelimit binding in the account a unique namespace_id", () => {
-    const all = [...(api.ratelimits ?? []), ...(web.ratelimits ?? [])];
+  it("gives every ratelimit binding in the account a unique namespace_id", async () => {
+    const web = Object.entries((await readWebWorkerConfig()).env).flatMap(([name, binding]) =>
+      binding.type === "rate-limit" ? [{ name, namespace_id: binding.namespace as string, simple: binding.simple }] : [],
+    );
+    const all = [...(api.ratelimits ?? []), ...web];
     // Anti-vacuity: both new bindings are among the ones compared.
     expect(all.map((l) => l.name)).toEqual(expect.arrayContaining(["LOGIN_CHALLENGE_LIMITER", "LOGIN_CHALLENGE_IP_LIMITER", "PURGE_LIMITER"]));
     const ids = all.map((l) => l.namespace_id);

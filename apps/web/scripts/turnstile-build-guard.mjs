@@ -83,13 +83,17 @@
  * stamping this variable is not something this repo's own code could
  * silently stop being true for, the way a hand-set site key could.
  */
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 
 /**
  * Every occurrence of `dummy-token` under `distDir`, as paths relative to it.
- * Empty array means clean. Scans EVERY file in the build output — a curated
- * extension allowlist is exactly the shape of guard that misses the one
+ * Empty array means clean. Scans EVERY file in the build output except source
+ * maps (`*.map`): adapter 15's build emits them beside each server chunk with
+ * the original page source inside, so they contain the literal even when the
+ * fallback branch was eliminated from the code (seen 2026-12-14 on a keyed
+ * build: every `.mjs` clean, six `.mjs.map` files matching). A map is neither
+ * executed nor served. A curated extension allowlist is exactly the shape of guard that misses the one
  * asset type nobody thought to add (the hidden-at-read-guard/DMCA-phone
  * guards in this codebase make the identical choice, for the identical
  * reason). A file that cannot be read as UTF-8 (a font, an image) simply
@@ -115,6 +119,7 @@ export function findDummyTokenLeak(distDir) {
         walk(full);
         continue;
       }
+      if (entry.name.endsWith(".map")) continue;
       let text;
       try {
         text = readFileSync(full, "utf8");
@@ -163,7 +168,9 @@ export function assertTurnstileKeySetOnDeploy(env = process.env) {
 }
 
 /**
- * THE SECONDARY CHECK. Throws if `distDir` leaks `dummy-token` AND
+ * THE SECONDARY CHECK. Throws if `distDir` does not exist (on every run: a
+ * moved output directory must not turn this into a scan of nothing), or if it
+ * leaks `dummy-token` AND
  * `env.PUBLIC_TURNSTILE_SITE_KEY` is a non-empty string — i.e. the build
  * declared itself production-shaped by the ONE mechanism the app's own
  * pages already read (`turnstileSiteKey ? real : dummy` in each `.astro`
@@ -176,12 +183,19 @@ export function assertTurnstileKeySetOnDeploy(env = process.env) {
  * @param {string} distDir
  * @param {Record<string, string | undefined>} [env] Deliberately a PLAIN
  *   string-map type, not `NodeJS.ProcessEnv` — this repo's own
- *   `worker-configuration.d.ts` augments that global with Worker-specific
+ *   Worker type declarations augment that global with Worker-specific
  *   REQUIRED keys (`PURGE_SECRET` etc.) that have nothing to do with this
  *   check and would make a bare `process.env` default untypeable from a
  *   caller passing a minimal test fixture.
  */
 export function assertNoDummyTokenLeak(distDir, env = process.env) {
+  if (!existsSync(distDir)) {
+    throw new Error(
+      `[turnstile-build-guard] the build output directory ${distDir} does not exist, so nothing was scanned. ` +
+        "The build's output moved: point scripts/build-web.mjs at it.",
+    );
+  }
+
   const siteKey = env.PUBLIC_TURNSTILE_SITE_KEY;
   if (siteKey === undefined || siteKey === "") return;
 

@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { parse } from "jsonc-parser";
 import { describe, expect, it } from "vitest";
 
+import { readWebWorkerConfig } from "./helpers/web-worker-config";
+
 /**
  * ⚠️ THE `WEB` SERVICE BINDING MUST BE DECLARED, AND NOTHING ELSE CHECKS THAT.
  *
@@ -34,7 +36,7 @@ import { describe, expect, it } from "vitest";
  * `readFileSync("wrangler.jsonc")` there fails with
  * `no such file or directory, readAll '/bundle/wrangler.jsonc'` (verified). Config
  * source can only be asserted from the Node project. Mirrors the precedent in
- * apps/web/test/workers-cache.test.ts, which parses wrangler.jsonc the same way.
+ * apps/web/test/workers-cache.test.ts, which reads web's config from Node too.
  */
 const API_DIR = join(import.meta.dirname, "..");
 const WEB_DIR = join(API_DIR, "../web");
@@ -49,7 +51,6 @@ function readWrangler(dir: string): WranglerConfig {
 }
 
 const apiConfig = readWrangler(API_DIR);
-const webConfig = readWrangler(WEB_DIR);
 
 /**
  * `PURGE_PATH` read out of the SOURCE TEXT rather than imported. The module types
@@ -80,12 +81,12 @@ describe("⚠️ the WEB service binding is DECLARED (not just stubbed in tests)
     });
   });
 
-  it("the bound service NAMES the web Worker's actual wrangler `name`", () => {
+  it("the bound service NAMES the web Worker's actual `name`", async () => {
     // A Service Binding resolves by NAME at deploy. Renaming the web Worker
     // without updating this would fail only at `wrangler deploy` — or, worse,
     // bind to nothing. Cross-config agreement, asserted from both files.
     const web = apiConfig.services?.find((s) => s.binding === "WEB");
-    expect(web?.service).toBe(webConfig.name);
+    expect(web?.service).toBe((await readWebWorkerConfig()).name);
   });
 });
 

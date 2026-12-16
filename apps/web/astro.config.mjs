@@ -6,24 +6,17 @@ import { defineConfig } from "astro/config";
 
 /**
  * The `web` Worker: server-rendered Astro on Cloudflare, talking to the `api`
- * Worker over the `API` Service Binding (see wrangler.jsonc + src/lib/api.ts).
+ * Worker over the `API` Service Binding (see cloudflare.config.ts + src/lib/api.ts).
  *
- * ⚠️ VERSION NOTES — verified against the INSTALLED astro@7.0.9 /
- * @astrojs/cloudflare@14.1.3, not against tutorials, which are mostly still
- * written for adapter v9–v12 and are wrong here:
+ * ⚠️ VERSION NOTES — verified against the INSTALLED astro@7.5.1 /
+ * @astrojs/cloudflare@15.0.0, not against tutorials:
  *
- *   • `platformProxy: { enabled: true }` DOES NOT EXIST in adapter v14 and
- *     passing it is a config error. It was the v9-era mechanism for faking
- *     bindings inside a Node dev server. v14 is built on
- *     `@cloudflare/vite-plugin`, which runs `astro dev` inside REAL workerd, so
- *     bindings (including the `API` Service Binding) are the genuine article
- *     with no proxy to enable. The adapter's `Options` type is
- *     `Pick<PluginConfig, 'auxiliaryWorkers'|'configPath'|'inspectorPort'
- *     |'persistState'|'remoteBindings'>` + a few image/session keys — no
- *     `platformProxy` among them.
- *   • `configPath` defaults to this directory's `wrangler.jsonc`, so the
- *     bindings declared there are what dev and build both see. Not set
- *     explicitly — the default is already correct.
+ *   • The adapter is built on `@cloudflare/vite-plugin` v2, which runs
+ *     `astro dev` inside REAL workerd, so bindings (including the `API` Service
+ *     Binding) are the genuine article. There is no `platformProxy` option.
+ *   • Configuration is read from `cloudflare.config.ts` ONLY; the adapter's
+ *     `configPath` option is gone and a Wrangler config here is not read.
+ *   • The build writes `.cloudflare/output/v1/`, not `dist/`.
  *
  * ⚠️ WORKERS CACHE — WHAT M1 TASK 12 STEP 1 ACTUALLY FOUND (2026-07-15).
  * Workers Cache shipped 2026-07-06 and Astro's CDN cache-provider API is
@@ -31,7 +24,7 @@ import { defineConfig } from "astro/config";
  * packages rather than a blog post. Re-run this on any bump of either.
  * PATH TAKEN: **the provider API** — the manual-header fallback was not needed.
  *
- *   • `@astrojs/cloudflare@14.1.3` DOES export `cacheCloudflare` from
+ *   • `@astrojs/cloudflare@15.0.0` exports `cacheCloudflare` from
  *     `@astrojs/cloudflare/cache` (exports map: `"./cache"`, `"./cache/provider"`).
  *     It returns `{ name: "cloudflare", entrypoint: "@astrojs/cloudflare/cache/provider" }`.
  *   • astro@7.0.9 accepts a TOP-LEVEL `cache: { provider }` (base.js:330,
@@ -73,43 +66,34 @@ export default defineConfig({
 
   // Turns `Astro.cache.set({ maxAge, swr, tags })` into the
   // `Cloudflare-CDN-Cache-Control` + `Cache-Tag` response headers that the
-  // Workers Cache in front of this Worker reads (see wrangler.jsonc), and
+  // Workers Cache in front of this Worker reads (see cloudflare.config.ts), and
   // `context.cache.invalidate({ tags })` into `cache.purge({ tags })` from
   // `cloudflare:workers` (T14's purge hop). See the version notes above for the
   // verified shapes.
   //
-  // ⚠️ THIS LINE IS THE ON/OFF SWITCH FOR THE WHOLE FEATURE, AND IT IS ALSO A
-  // SAFETY MECHANISM. Both halves are counter-intuitive, so read both.
+  // ⚠️ THIS LINE IS A SAFETY MECHANISM, not only a feature switch.
   //
-  // ⚠️ IT IS THE *ONLY* OFF SWITCH. Not wrangler.jsonc. The adapter's config
-  // customizer (dist/wrangler.js:32) does:
-  //     cache: needsWorkerCache && !config.cache?.enabled ? { enabled: true } : void 0
-  // so with this line present, wrangler.jsonc's `"cache"` block is DECORATIVE:
-  // absent -> the adapter injects `{ enabled: true }`; set to `{ enabled: false }`
-  // -> ALSO inverted to `{ enabled: true }`. Verified by calling the customizer
-  // directly. To turn the cache off you delete THIS line — and if you do, also
-  // remove the now-live `"cache"` block from wrangler.jsonc, because without
-  // this line that block stops being decorative and becomes the unsafe combo
-  // described below.
+  // To turn the cache OFF, set `cache: { enabled: false }` in
+  // cloudflare.config.ts. The adapter (15.0.0, dist/cloudflare-config.js) passes
+  // that through, and injects `{ enabled: true }` only when this provider is
+  // wired and the config has no `cache` block at all.
   //
-  // ⚠️ DO NOT REMOVE IT WHILE LEAVING `"cache": { "enabled": true }` IN
-  // wrangler.jsonc. The two are COUPLED, and the asymmetry is the whole point:
+  // ⚠️ DO NOT REMOVE THIS LINE WHILE cloudflare.config.ts SAYS
+  // `cache: { enabled: true }`. The two are COUPLED, and the asymmetry is the
+  // whole point:
   //
   //   • Presence of a provider named "cloudflare" here is what sets the
-  //     adapter's `needsWorkerCache` (dist/index.js:119), which makes its
-  //     request handler stamp `Cloudflare-CDN-Cache-Control: no-store` on any
-  //     response that did NOT opt in via `Astro.cache.set(...)`
-  //     (dist/utils/handler.js:78). Its own docstring: "so that opting in to the
-  //     cache provider never accidentally caches routes that don't use it."
-  //     That is DEFAULT-DENY, and it is why enabling the cache before T13's
-  //     per-viewer guard exists is safe.
+  //     adapter's `needsWorkerCache` (dist/index.js), which makes its request
+  //     handler stamp `Cloudflare-CDN-Cache-Control: no-store` on any response
+  //     that did NOT opt in via `Astro.cache.set(...)` (dist/utils/response.js).
+  //     That is DEFAULT-DENY, and it is why enabling the cache is safe.
   //
-  //   • Remove this line but leave the wrangler flag on, and that stamp
-  //     disappears. Pages then emit NO cache directives at all — which is NOT
-  //     "uncached": Workers Cache applies RFC 9111 HEURISTIC freshness and
-  //     stores every 200 for TWO HOURS. Cookie is not in the cache key and does
-  //     not bypass, so an authed render would be cached and served to everyone.
-  //     A mass session leak, produced by DELETING a line. Nothing would warn you.
+  //   • Remove this line but leave the cache enabled, and that stamp disappears.
+  //     Pages then emit NO cache directives at all — which is NOT "uncached":
+  //     Workers Cache applies RFC 9111 HEURISTIC freshness and stores every 200
+  //     for TWO HOURS. Cookie is not in the cache key and does not bypass, so an
+  //     authed render would be cached and served to everyone. A mass session
+  //     leak, produced by DELETING a line. Nothing would warn you.
   //
   // test/workers-cache.test.ts pins the pair together for exactly this reason.
   cache: { provider: cacheCloudflare() },
@@ -132,7 +116,7 @@ export default defineConfig({
   // cookies disagreeing about who is logged in.
   //
   // Astro 7 has NO `session: false` switch (`SessionSchema` is an object whose
-  // `driver` is merely optional), and @astrojs/cloudflare@14 does this in its
+  // `driver` is merely optional), and @astrojs/cloudflare (15.0.0) does this in its
   // `astro:config:setup` hook:
   //
   //     if (!session?.driver) { session = { driver: sessionDrivers.cloudflareKVBinding(...) } }
@@ -147,8 +131,8 @@ export default defineConfig({
   // the binding on `usesCloudflareKVSessionDriver(session)`, which compares the
   // driver entrypoint against `unstorage/drivers/cloudflare-kv-binding`. The
   // `memory` driver does not match, so no KV binding is declared and no
-  // namespace is provisioned (verified: the generated dist/server/wrangler.json
-  // has `"kv_namespaces":[]`). It is also inert by construction — per-isolate,
+  // namespace is provisioned (verified: the built worker.config.json has no
+  // `kv` binding). It is also inert by construction — per-isolate,
   // non-persistent, and nothing in this app ever touches `Astro.session`.
   //
   // Spelled as a literal entrypoint rather than the tidier
@@ -194,7 +178,7 @@ export default defineConfig({
       // `shouldInlineAsset` (plugins/util.js) does
       // `Buffer.byteLength(content) < Number(assetsInlineLimit)`, so 0 is
       // never satisfied and every script chunk — regardless of size or
-      // importer count — gets emitted as a real `dist/…/_astro/*.js` file
+      // importer count — gets emitted as a real `_astro/*.js` file
       // instead. (This also disables base64-inlining for small imported
       // binary assets; this app currently imports none, so that half is a
       // no-op today.)
@@ -211,8 +195,8 @@ export default defineConfig({
       // Two upstream defects compound to produce it:
       //   1. `astro build` (via @astrojs/cloudflare -> @cloudflare/vite-plugin)
       //      spawns workerd children and never reaps them. They outlive the
-      //      build, are orphaned, and keep open handles on `dist/`. Measured: a
-      //      clean build leaves 4 behind.
+      //      build, are orphaned, and keep open handles on the output. Measured
+      //      on adapter 14 (output `dist/`): a clean build leaves 4 behind.
       //   2. Astro's `emptyDir` therefore gets EPERM from `fs.rmSync` on the
       //      locked dir, and its Windows EPERM fallback calls
       //      `fs.rmdirSync(p, { recursive: true })` — which Node 26 REMOVED. So
@@ -226,12 +210,11 @@ export default defineConfig({
       //     }
       //
       // so `false` means `emptyDir` is never reached. Neither defect is ours to
-      // fix: astro@7.0.9 is the latest release, and @cloudflare/vite-plugin is
-      // pinned to 1.44.0 by wrangler's peer range (task-18-report.md §1).
+      // fix. Not re-tested without this workaround on adapter 15.
       //
       // ⚠️ THE OUTPUT IS STILL CLEANED — by `scripts/build-web.mjs`, which IS
-      // this package's `build` script (see package.json). It removes `dist`
-      // itself before building, and reaps the workerd processes astro leaks
+      // this package's `build` script (see package.json). It removes
+      // `.cloudflare/output` itself before building, and reaps the workerd processes astro leaks
       // afterwards, so the build starts from a genuinely empty directory and
       // leaves nothing holding it. Do not set this back to `true`, and do not
       // bypass the `build` script by running `astro build` directly, or stale
