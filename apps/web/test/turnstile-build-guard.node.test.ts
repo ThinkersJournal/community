@@ -150,6 +150,14 @@ describe("assertNoDummyTokenLeak — the SECONDARY, belt-and-braces check", () =
     expect(findDummyTokenLeak(dir)).toEqual(["chunk.mjs"]);
   });
 
+  it("does NOT skip a source map under the served assets tree: a dummy token there would be served", () => {
+    const assets = join(dir, "assets");
+    mkdirSync(assets, { recursive: true });
+    writeFileSync(join(assets, "client.js.map"), 'value="dummy-token"');
+    expect(findDummyTokenLeak(dir)).toEqual(["assets/client.js.map"]);
+    expect(() => assertNoDummyTokenLeak(dir, { PUBLIC_TURNSTILE_SITE_KEY: "k" })).toThrow(/dummy-token/);
+  });
+
   it("throws when PUBLIC_TURNSTILE_SITE_KEY is set AND the fallback leaked anyway (DCE-not-firing case)", () => {
     writeFileSync(join(dir, "chunk.mjs"), 'value="dummy-token"');
     expect(() =>

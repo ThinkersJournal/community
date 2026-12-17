@@ -92,8 +92,9 @@ import { join, relative } from "node:path";
  * maps (`*.map`): adapter 15's build emits them beside each server chunk with
  * the original page source inside, so they contain the literal even when the
  * fallback branch was eliminated from the code (seen 2026-12-14 on a keyed
- * build: every `.mjs` clean, six `.mjs.map` files matching). A map is neither
- * executed nor served. A curated extension allowlist is exactly the shape of guard that misses the one
+ * build: every `.mjs` clean, six `.mjs.map` files matching). A map beside the
+ * server chunks is neither executed nor served; a map under an `assets/`
+ * directory IS served, so it is scanned like any other file. A curated extension allowlist is exactly the shape of guard that misses the one
  * asset type nobody thought to add (the hidden-at-read-guard/DMCA-phone
  * guards in this codebase make the identical choice, for the identical
  * reason). A file that cannot be read as UTF-8 (a font, an image) simply
@@ -110,6 +111,11 @@ import { join, relative } from "node:path";
  * the `readFileSync` below — is handled the way CodeQL wants a TOCTOU
  * handled: not avoided, but TOLERATED, by the try/catch already there.
  */
+/** True when any path segment is `assets`: the served tree, where a map IS fetchable. */
+function isUnderAssets(relPath) {
+  return relPath.split(/[\\/]/).slice(0, -1).includes("assets");
+}
+
 export function findDummyTokenLeak(distDir) {
   const offenders = [];
   const walk = (dir) => {
@@ -119,7 +125,7 @@ export function findDummyTokenLeak(distDir) {
         walk(full);
         continue;
       }
-      if (entry.name.endsWith(".map")) continue;
+      if (entry.name.endsWith(".map") && !isUnderAssets(relative(distDir, full))) continue;
       let text;
       try {
         text = readFileSync(full, "utf8");
