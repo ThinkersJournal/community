@@ -6,7 +6,7 @@ The flagship of [Thinker's Journal](https://thinkersjournal.com): a public **soc
 
 > **▶ New session / new agent?** Start with **[`HANDOFF.md`](HANDOFF.md)** — the self-contained entry point (this repo's Claude memory is separate from the marketing-site project).
 
-> **Status:** **M0 (foundations), M1 (publishing) and all of M2 (social graph, engagement, notifications, search, discover, tags) are built and live** at community.thinkersjournal.com (DNS cut over 2026-09-02); M4 (moderation) is in progress and gates the public launch (`docs/ROADMAP.md`). The M3 reference engine is not built. This repository is **private** and stays quiet until the launch scope is complete.
+> **Status:** **M0 (foundations), M1 (publishing) and all of M2 (social graph, engagement, notifications, search, discover, tags) are built and live** at community.thinkersjournal.com (DNS cut over 2026-09-02); M4 (moderation) is in progress and gates the public launch (`docs/ROADMAP.md`). The M3 reference engine is built to its launch minimum (connectors, snapshot, paste-to-enrich; the refresh sweep ships OFF and the GitHub connector is dark; `docs/ROADMAP.md` R11). This repository is **private** and stays quiet until the launch scope is complete.
 
 ## Two pillars
 

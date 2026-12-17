@@ -2,7 +2,7 @@
 
 **Status (2026-10-01):** option 2 is BUILT, as shape A (no credential) — see
 `docs/runbooks/deploy.md` for the operational runbook. Auto-rollback (§3 step
-2 below) is deferred to a future deploy-credential design; everything else
+2 below) was deferred here and has since been built: it is LIVE (`AUTO_ROLLBACK_ENABLED=1`, set by the PM 2026-11-21; design: `docs/superpowers/specs/2026-10-25-auto-rollback-design.md`); everything else
 option 2 describes is live. **Detection is proven** (see
 `.github/workflows/prod-smoke.yml` / `scripts/smoke-prod.sh`, verified
 2026-09-27 to both fire and correctly fail) — that was the stated
