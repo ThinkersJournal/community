@@ -22,6 +22,9 @@ interface Row {
   snapshot: unknown;
   live_state: unknown;
   gone_at: Date | null;
+  visibility: string;
+  owner_user_id: string | null;
+  published_at: Date | null;
 }
 
 interface CardText {
@@ -84,12 +87,14 @@ function storedOf(row: Row, kind: SourceKind): StoredReference {
   return { kind, resourceKey: row.resource_key, canonicalUrl, snapshot: null, contentHash: "" };
 }
 
-function cardOf(row: Row, registry: Registry): RefCard | null {
+function cardOf(row: Row, registry: Registry, viewerId: string | undefined): RefCard | null {
   const kind = KINDS.find((k) => k === row.kind);
   const connector = kind === undefined ? undefined : registry.get(kind);
   const text = textOf(row.snapshot);
   if (kind === undefined || connector === undefined || text === null) return null;
   const card: RefCard = { kind, deepLink: connector.deepLink(storedOf(row, kind)), title: text.title };
+  // M3.5 Q2: a PRIVATE card shows title and source only, unless the viewer owns it or the author confirmed publishing it.
+  if (row.visibility === "private" && row.published_at === null && (viewerId === undefined || viewerId !== row.owner_user_id)) return card;
   if (text.description !== undefined) card.description = text.description;
   if (text.siteName !== undefined) card.siteName = text.siteName;
   if (text.image !== undefined) card.image = text.image;
@@ -102,16 +107,17 @@ export async function loadRefCards(
   db: Client,
   postIds: readonly string[],
   registry: Registry = renderRegistry,
+  viewerId?: string,
 ): Promise<Map<string, RefCard | null>> {
   const cards = new Map<string, RefCard | null>();
   if (postIds.length === 0) return cards;
   const { rows } = await db.query<Row>(
-    `SELECT pr.token, r.kind, r.resource_key, r.snapshot, r.live_state, r.gone_at
+    `SELECT pr.token, r.kind, r.resource_key, r.snapshot, r.live_state, r.gone_at, r.visibility, r.owner_user_id, r.published_at
        FROM post_references pr JOIN "references" r ON r.id = pr.reference_id
       WHERE pr.post_id = ANY($1::uuid[])
       ORDER BY pr.position, pr.id`,
     [postIds],
   );
-  for (const row of rows) cards.set(row.token, cardOf(row, registry));
+  for (const row of rows) cards.set(row.token, cardOf(row, registry, viewerId));
   return cards;
 }

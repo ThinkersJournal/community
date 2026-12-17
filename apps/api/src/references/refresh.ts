@@ -46,7 +46,7 @@ export interface RefreshDeps {
   notify?: { env: NotifyEnv; ctx: NotifyCtx };
 }
 
-export type RefreshOutcome = "missing" | "gone" | "orphan" | "throttled" | "unknown" | "refreshed";
+export type RefreshOutcome = "missing" | "gone" | "orphan" | "throttled" | "unknown" | "refreshed" | "frozen";
 
 interface Row {
   kind: string;
@@ -58,6 +58,8 @@ interface Row {
   live_state: LiveState | null;
   last_viewed_at: Date | null;
   gone_at: Date | null;
+  visibility: string;
+  frozen_at: Date | null;
   refresh_failures: number;
 }
 
@@ -148,13 +150,18 @@ async function look(row: Row, kind: SourceKind, deps: RefreshDeps, id: string): 
 async function refreshOnce(db: Client, referenceId: string, deps: RefreshDeps): Promise<RefreshOutcome> {
   const { now } = deps;
   const { rows } = await db.query<Row>(
-    `SELECT kind, resource_key, snapshot, content_hash, etag, last_modified, live_state, last_viewed_at, gone_at, refresh_failures
+    `SELECT kind, resource_key, snapshot, content_hash, etag, last_modified, live_state, last_viewed_at, gone_at, refresh_failures, visibility, frozen_at
        FROM "references" WHERE id = $1`,
     [referenceId],
   );
   const row = rows[0];
   if (row === undefined) return "missing";
   if (row.gone_at !== null) return "gone";
+  // M3.5 Q3: a frozen private reference is snapshot-only; the sweep never looks at it again.
+  if (row.frozen_at !== null) {
+    await setNext(db, referenceId, null, now);
+    return "frozen";
+  }
 
   const author = await payer(db, referenceId);
   if (author === null) {
@@ -171,6 +178,16 @@ async function refreshOnce(db: Client, referenceId: string, deps: RefreshDeps): 
 
   const kind = KINDS.find((k) => k === row.kind);
   const res = kind === undefined ? UNKNOWN : await look(row, kind, deps, referenceId);
+
+  // M3.5 Q3 kill-switch: a PRIVATE reference that answers forbidden or gone is frozen (snapshot-only) and its access is
+  // treated as revoked, which starts the 30-day purge clock. A public reference never takes this path.
+  if (row.visibility === "private" && (res.access === "forbidden" || res.diff === "gone")) {
+    await db.query(
+      `UPDATE "references" SET frozen_at = $2, revoked_at = COALESCE(revoked_at, $2), next_check_at = NULL, updated_at = $2 WHERE id = $1`,
+      [referenceId, now],
+    );
+    return "frozen";
+  }
 
   if (res.diff === "unknown") {
     await db.query(

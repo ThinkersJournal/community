@@ -13,7 +13,8 @@ One list, so they can be applied in one go. Add a row in the PR that adds a migr
 
 | Migration | PR | What it adds | Without it |
 |---|---|---|---|
-| (none) | | Applied through `0045_reference_change_notifications.sql`, read back 2026-12-14 through `/health/schema` (`0045` true, a nonexistent `0099` false). Before that: through `0044` on 2026-11-16, `0042` and `0043` on 2026-11-12 (`0041` was already in). Applied files must stay byte-identical. `apps/api/test/deploy-runbook.node.test.ts` fails when a migration newer than this marker has no row here, so the PR that adds a migration adds its row | |
+| `0046_private_references.sql` | M3.5 private lifecycle (`feat/m3-5-private-lifecycle`) | `revoked_at`, `frozen_at`, `owner_user_id`, `published_at` on `"references"`; `visibility` allows `private` | The new code reads these columns, so apply it BEFORE deploying that PR. Additive: old code runs against it unchanged. |
+| (applied) | | Applied through `0045_reference_change_notifications.sql`, read back 2026-12-14 through `/health/schema` (`0045` true, a nonexistent `0099` false). Before that: through `0044` on 2026-11-16, `0042` and `0043` on 2026-11-12 (`0041` was already in). Applied files must stay byte-identical. `apps/api/test/deploy-runbook.node.test.ts` fails when a migration newer than this marker has no row here, so the PR that adds a migration adds its row | |
 
 ## How a deploy works now
 

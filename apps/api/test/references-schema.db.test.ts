@@ -85,9 +85,10 @@ describe('"references"', () => {
   });
 
   // Mutation that must fail: drop the visibility CHECK.
-  it("refuses visibility 'private' (public-only at launch, spec 3.4)", async () => {
-    await expect(newReference({ visibility: "private" })).rejects.toThrow(/references_visibility|check constraint/i);
+  it("accepts visibility 'public' and 'private' and refuses any other value (0046, M3.5)", async () => {
+    await expect(newReference({ visibility: "secret" })).rejects.toThrow(/references_visibility|check constraint/i);
     await expect(newReference({ visibility: "public" })).resolves.toBeTruthy(); // control
+    await expect(newReference({ visibility: "private" })).resolves.toBeTruthy(); // control
   });
 
   // Mutation that must fail: drop the kind CHECK (or add 'youtube' to it).
