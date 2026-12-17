@@ -3,6 +3,10 @@
 All five workspace packages carry one version number. The log starts at 0.1.68; earlier history is in `git log`
 (subjects name the PR). Pre-1.0, a breaking change moves the second number.
 
+## 0.1.170 — fix: Turnstile build guard scans served source maps
+
+The Turnstile build guard now also scans served .map files for the dummy-token literal, with a test.
+
 ## 0.1.169 — fix
 
 The Turnstile "Tap to retry" note could stay hidden: `api.js` was `async` and could render the widget before the
