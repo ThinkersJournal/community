@@ -10,6 +10,7 @@
  */
 import { gcOrphanReferences } from "./gc";
 import { productionFetchCtx } from "./guarded-fetch";
+import { purgeRevokedPrivate } from "./private-purge";
 import { claimDueRefreshes, type RefreshMessage } from "./refresh-queue";
 import { consumeRefreshBatch } from "./refresh-consumer";
 import { refreshReference, type RefreshBudget } from "./refresh";
@@ -47,8 +48,12 @@ export async function sweepDueReferences(env: Env, ctx: ExecutionContext): Promi
 export async function gcReferencesDaily(env: Env, ctx: ExecutionContext): Promise<void> {
   if (env.REFERENCE_REFRESH !== "1") return;
   try {
-    const n = await withClient(env.HYPERDRIVE_FRESH, ctx, (db) => gcOrphanReferences(db, new Date()));
+    const { n, purged } = await withClient(env.HYPERDRIVE_FRESH, ctx, async (db) => {
+      const now = new Date();
+      return { n: await gcOrphanReferences(db, now), purged: await purgeRevokedPrivate(db, now) };
+    });
     if (n > 0) console.log(`references: gc removed ${n} orphan(s)`);
+    if (purged > 0) console.log(`references: purged ${purged} revoked private reference(s)`);
   } catch (err) {
     console.error("references: gc sweep failed", err);
   }

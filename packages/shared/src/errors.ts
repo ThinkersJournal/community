@@ -140,7 +140,11 @@ export type ApiErrorCode =
   | "NOT_RESENDABLE"
   // 422 — POST /posts/:id/references (M3.4): the URL could not become a card. The body carries `reason`
   // (an attach failure); the author's URL simply stays an ordinary link, so this never loses the post.
-  | "REFERENCE_FAILED";
+  | "REFERENCE_FAILED"
+  // 409 — POST /references/:id/publish (M3.5): publishing a private reference needs `confirmed: true`; the body
+  // carries the words to show. REFERENCE_NOT_PUBLISHABLE: not frozen, revoked, or not private.
+  | "CONFIRMATION_REQUIRED"
+  | "REFERENCE_NOT_PUBLISHABLE";
 
 export interface ApiErrorBody {
   code: ApiErrorCode;

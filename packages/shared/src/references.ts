@@ -10,6 +10,9 @@ import { z } from "zod";
 /** `POST /posts/:id/references` body (M3.4a). The URL is parsed again by the connector registry. */
 export const AttachReferenceInput = z.object({ url: z.string().min(1).max(2048) });
 
+/** `POST /references/:id/publish` body (M3.5). `confirmed` is required: a missing value is a 400, never a default. */
+export const PublishPrivateReferenceInput = z.object({ confirmed: z.boolean() });
+
 export type SourceKind = "web" | "github" | "gitlab";
 
 export interface Identified {

@@ -51,6 +51,7 @@ import {
   handlePeekAppealToken,
 } from "./routes/appeals";
 import { handleAttachReference } from "./routes/post-references";
+import { handlePublishPrivateReference } from "./routes/reference-publish";
 import { handleBlock, handleBlockStatus, handleListBlocks, handleUnblock } from "./routes/blocks";
 import { handleCreateComment, handleDeleteComment, handleUpdateComment } from "./routes/comments";
 import { handlePublicComments } from "./routes/comments-public";
@@ -314,6 +315,9 @@ export const ROUTES: readonly RouteDef[] = [
   // Attach a reference card to the author's own post (M3.4a). `/references` is a literal segment under
   // `/posts/:id`, same shape as `/hide` above. See src/routes/post-references.ts.
   { method: "POST", pattern: "/posts/:id/references", handler: handleAttachReference },
+
+  // Publish a frozen private reference (M3.5 Q2): needs `confirmed: true`. See src/routes/reference-publish.ts.
+  { method: "POST", pattern: "/references/:id/publish", handler: handlePublishPrivateReference },
 
   // GET reads (endpoint/UI audit, 2026-09-24) — /blocks/status mirrors
   // /follows/status exactly (same GET/no-CSRF/readCurrentSession shape); GET

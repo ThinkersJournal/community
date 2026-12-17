@@ -3,6 +3,10 @@
 All five workspace packages carry one version number. The log starts at 0.1.68; earlier history is in `git log`
 (subjects name the PR). Pre-1.0, a breaking change moves the second number.
 
+## 0.1.172 — feat: M3.5 private-reference lifecycle, NEW MIGRATION 0046
+
+NEW MIGRATION 0046 (the PM numbers and applies it): adds `revoked_at`, `frozen_at`, `owner_user_id` and `published_at` to `"references"` and relaxes `visibility` to public or private in `apps/api/migrations/0046_private_references.sql`. Adds `purgeRevokedPrivate` in `apps/api/src/references/private-purge.ts`, which nulls the captured content of a revoked private reference 30 days after revocation (PM ruling Q4-A, 2026-12-16). `loadRefCards` shows a private card to a non-owner as title and source only until the author publishes it, and `publishPrivateReference` (`apps/api/src/references/private-publish.ts`) does nothing without an explicit confirmation (CireSnave, board 670). `POST /references/:id/publish` (`apps/api/src/routes/reference-publish.ts`) answers 409 CONFIRMATION_REQUIRED with the confirmation words unless `confirmed` is true. `refreshReference` freezes a private reference that answers forbidden or gone (Q3), and the daily pass runs the purge. No private reference is created by any connector yet, so none of this is reachable from the web; no `apps/api/src/references/guarded-fetch.ts` change. Verified by `apps/api/test/references-private-purge.db.test.ts`, run in CI.
+
 ## 0.1.171 — docs: README M3 status, ROADMAP S2 row and deploy-automation header corrected
 
 The README status line says the M3 reference engine is built to its launch minimum. ROADMAP S2 (DMCA process) is marked done under R9. The deploy-automation design header no longer says auto-rollback is deferred: it was built (0.1.108) and the PM enabled it on 2026-11-21. Docs only; checked against `docs/ROADMAP.md` R9 and R11 at origin/main b1c2d128.
