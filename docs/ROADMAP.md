@@ -58,7 +58,7 @@ Rows (PM ruling 2026-10-24: R1-R6 as listed, R2 first). Open issues: #114 (NCMEC
 | R3 | Audit row for a notice resend (needs a new `moderation_actions` kind, so a CHECK migration) | parked: PM ruling 2026-10-17, not now |
 | R4 | Drop `moderation_notice_records` (0032) and its purge cron once its rows have aged out | open, unblocked only after the retention window passes |
 | R5 | `APPEAL_WINDOW_DAYS` is 30 but DSA Art. 20(1) needs complaint access for at least 6 months | held by the PM |
-| R6 | SafeImage adoption steps 3-5 and the workerd proof (cold start, memory) | waiting: package not published (decision Q8, board 247) |
+| R6 | SafeImage adoption steps 3-5 and the workerd proof (cold start, memory) | waiting on the npm package only: crate `safeimage` 0.3.43 is on crates.io since 2026-12-17 (tag `v0.3.43`); `@thinkersjournal/safeimage` waits on CireSnave's npm publish approval (Q8, board 247). Step 3 also waits on Q9 (provider profile); steps 4-5 are blocked only on the npm publish (crate 0.3.43 has all five layers as modules, sans-I/O and generic; the npm wasm exports layers 1-4, ABI 5). The hash self-test identity carrying the crate version is done (0.3.44, ABI 5, `si_crate_version` / `crateVersion()`). Q7 re-run 2026-12-17: see S21 |
 | R7 | Show the cited grounds on the appeal page (`AppealTarget`, `routes/appeals.ts`, `appeal.astro`) so both surfaces state the same grounds | done (0.1.87): `AppealTarget` carries both grounds, the appeal page renders them |
 | R8 | Remaining research sweep of the areas not yet covered (PM 2026-10-25); method and results are kept in the private records, not in this repository (PM 2026-12-14) | open areas are listed in the private records |
 | R9 | DMCA takedown, counter-notice and repeat-infringer flow (S2): one-page design note first, then intake, hide and notify, counter-notice, restore timer, strike count; numbers are best-safe-guess placeholders (there is no attorney, CireSnave 2026-11-05) | done (0.1.102-0.1.106, merged; migration 0040 applied): intake, moderator takedown/reject with author and claimant notices, counter-notice, restore timer (10 business days), standing-takedown count and flag (3 in 12 months, no automatic termination), 3-year erasure of closed cases; the `/dmca` policy page is R1 |
@@ -93,8 +93,8 @@ Where the published rules and the platform differ. Source for every row: the aud
 
 - **Upload scanning (D7 / US2)** is designed and **not released**: no building until the PM releases it. The
   provider is referred to only as "hash-matching service A"; the registration and its secrets are CireSnave's.
-- **SafeImage adoption** (layers 1–5 as a crate, `2026-10-10-safeimage-split.md`): steps 3–5 wait on the crate
-  being publishable (decision Q8).
+- **SafeImage adoption** (layers 1–5 as a crate, `2026-10-10-safeimage-split.md`): the crate is published (`safeimage` 0.3.43,
+  2026-12-17); steps 3–5 wait on the npm package, which waits on CireSnave's publish approval (decision Q8).
 - **TypeScript 7 (2026-10-24, PM-accepted exception to the latest-dependencies rule):** blocked on Astro stable support. `astro check`
   exits "does not currently support TypeScript 7.0" (experimental support needs TS 7.1+, still beta), and TS 7 no longer exports the
   compiler API that `hidden-at-read-guard.node.test.ts` and `login-bar-after-verify.node.test.ts` import. Stay on 6.0.3; revisit when
@@ -107,7 +107,7 @@ Where the published rules and the platform differ. Source for every row: the aud
 
 Filed on the PM's board, never asked directly by this lane: legal entity registration; alert transport and the
 privacy wording for it; `DEVICE_HASH_KEY`; applying 0027; the VPS image-service checklist and the ICC-warning rule;
-SafeImage publishing (Q8) and where the provider profiles live (Q9).
+SafeImage npm publishing (Q8; the crate itself is published) and where the provider profiles live (Q9).
 
 ## 6. Rules every item inherits
 
@@ -146,7 +146,7 @@ Each claim is from one read of the code at that ref, so re-check before relying 
 | S18 | VPS image service: the 13-item host checklist, the ICC-warning rule, a real-world corpus for the flat-image share (C8) | ruled 2026-10-25: (a) `scripts/verify-host.sh` written (0.1.110; read-only, prints the 13 settings for CireSnave to run on the VPS and paste back); ICC rule: reject and count; the flat-heavy corpus measurement is still to do (needs the PDQ port and a public-domain set) |
 | S19 | `docs/runbooks/csam.md` (destruction request, incident, NIST mapping; upload-scan US9 additions) | held with #114 |
 | S20 | `fast-xml-parser` in `apps/api`, the version-pinned characterisation test and the response byte cap (xml-parser decision §6) | held with #114 |
-| S21 | SafeImage Q7: the workerd proof of the pdq `.wasm` (cold start, memory) and the hash self-test identity gaining the crate version | waits on a published `@thinkersjournal/safeimage` (board 247). **Spike evidence (2026-10-10, local `wrangler dev`, worktree `tjc-q7`):** a 512x512 `si_pdq_dihedral` loop in workerd returned 200 with latencies 50ms, 511ms, 22ms, 122ms, 536ms, 2089ms, 10268ms (the per-request iteration count `n` was not logged), after which the runtime reported two unexpected crashes (#1, #2) and restarted. Cause not diagnosed; the CPU/memory fit is UNPROVEN and Q7 must be re-run on the published crate, not read off this spike |
+| S21 | SafeImage Q7: the workerd proof of the pdq `.wasm` (cold start, memory). The hash self-test identity gaining the crate version is DONE (0.3.44) | Q7 stays UNPROVEN: the production-limits run needs the published npm package (CireSnave's publish approval). **Re-run 2026-12-17 (local `workerd` 1.20261216.1, no limits configured, CI artifact `safeimage-wasm-39eb278b`, 64,885 bytes, 512x512 frame, method in SafeImage `docs/Q7-WASM-LOOP.md`):** first request 19 ms, module instantiated at global scope; freed loop about 11 to 15 ms per call over 2,311 calls (1000-call requests 12.5 s), linear memory 4 MiB throughout, process CPU 27.2 s for those calls (CPU about equals wall time, one call is over a free-plan 10 ms CPU limit); never-freed loop grows 0.77 MiB per call (48.6, 93.3, 138.9, 183.9 MiB after four 60-call requests), past a 128 MiB limit by request 3; no crash in 12 requests. The October spike below could not be reproduced as a crash, and its loop source is gone, so its crashes stay unexplained (a loop that never frees is one candidate). **Spike evidence (2026-10-10, local `wrangler dev`, worktree `tjc-q7`):** a 512x512 `si_pdq_dihedral` loop in workerd returned 200 with latencies 50ms, 511ms, 22ms, 122ms, 536ms, 2089ms, 10268ms (the per-request iteration count `n` was not logged), after which the runtime reported two unexpected crashes (#1, #2) and restarted. Cause not diagnosed; the CPU/memory fit is UNPROVEN and Q7 must be re-run on the published crate, not read off this spike |
 | S22 | Page-audit leftovers: F4 `/appeal` for a banned or lost-email user, F7 no "Report illegal content" link on live-inserted comments or in the footer, F8, F9, F10 done (0.1.90); F7 live-comment link done (0.1.91); F4 left by design (PM 2026-10-25: the token email is the route) | F7 footer link and URL field done (0.1.92) | done |
 | S23 | Fill `[[REAPER_WINDOW]]` in the legal drafts: the code is 7 days (`reap-unverified.ts:70`) | done (0.1.88) |
 | S24 | Renew the DMCA agent registration every 3 years (the README gives no date) | done (0.1.99): registered 2026-09-05, renew by 2029-09-05, recorded in `docs/legal/README.md` |
