@@ -1,6 +1,6 @@
 {
   "name": "thinkersjournal-community",
-  "version": "0.1.173",
+  "version": "0.1.174",
   "private": true,
   "license": "MIT OR Apache-2.0",
   "workspaces": [
