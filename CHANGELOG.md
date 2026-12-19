@@ -3,6 +3,10 @@
 All five workspace packages carry one version number. The log starts at 0.1.68; earlier history is in `git log`
 (subjects name the PR). Pre-1.0, a breaking change moves the second number.
 
+## 0.1.175 — docs: M3.5 private resources design note (draft)
+
+Adds `docs/superpowers/specs/2026-12-16-m3-5-private-resources-design.md`: what is decided, the four rulings (Q1-Q4), and the proposed shape. No code and no migration.
+
 ## 0.1.174 — feat: web hop for publishing a private reference, POST /api/reference-publish
 
 The browser can now reach the owner-only publish route for a private reference through the web Worker. The hop forwards the session, origin and CSRF token, checks the id, and returns the api answer unchanged; it never sets the confirmation itself.
