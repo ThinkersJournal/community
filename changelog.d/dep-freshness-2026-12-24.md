@@ -4,4 +4,4 @@ Bumped nine direct dependencies to their latest releases: `apps/api` `@cloudflar
 
 `typescript` stays 6.0.3: `@astrojs/check` 0.9.12 (latest) declares peer `typescript ^5.0.0 || ^6.0.0`, so 7.x would need a peer override, which this change does not make.
 
-Verified by `pnpm typecheck`, the web build and the markdown tests; CI is the gate.
+Not run locally (the build-slot queue never freed); CI (`test / build / typecheck`) is the first typecheck and build.
