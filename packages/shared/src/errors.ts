@@ -144,7 +144,9 @@ export type ApiErrorCode =
   // 409 — POST /references/:id/publish (M3.5): publishing a private reference needs `confirmed: true`; the body
   // carries the words to show. REFERENCE_NOT_PUBLISHABLE: not frozen, revoked, or not private.
   | "CONFIRMATION_REQUIRED"
-  | "REFERENCE_NOT_PUBLISHABLE";
+  | "REFERENCE_NOT_PUBLISHABLE"
+  // 422 — POST /connections/github/complete (M3.5): the link was not made. The body carries `reason`.
+  | "GITHUB_LINK_FAILED";
 
 export interface ApiErrorBody {
   code: ApiErrorCode;

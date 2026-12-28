@@ -41,6 +41,11 @@ function stub(routes: Record<string, FetchedPage>) {
     async fetch(url, init) {
       const u = String(url);
       calls.push({ url: u, init });
+      // The visibility check (M3.5) is answered here and not recorded.
+      if (u === "https://api.github.com/repos/octo/repo") {
+        calls.pop();
+        return json(200, { private: false });
+      }
       const hit = routes[u.replace("https://api.github.com", "")];
       if (hit === undefined) return status(404);
       return hit;

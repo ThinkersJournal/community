@@ -5,6 +5,8 @@
  * or a file WITH a line anchor) and answers null for everything else, so those URLs fall through to `web`.
  * resolve/fetchLive cover issues, pull requests, check runs, and files with a line range (pinned to a commit SHA).
  *
+ * ⚠️ NOTHING IS RETURNED UNTIL THE REPOSITORY'S VISIBILITY IS PROVEN (M3.5). A token reads more than public data, so the
+ * public connector requires `private === false` and the private one `private === true`; any other answer fails closed.
  * ⚠️ THE ONLY DOOR IS `ctx.fetch` with its `api` path (the guarded door; this file never names the global `fetch`).
  * ⚠️ NO TEXT FROM GITHUB IS EVER CARRIED INTO AN ERROR: a status is named, a body never is.
  * ⚠️ ACCESS AND DIFF ARE KEPT APART: only a definitive 404/410 is `gone`; a 401, a 5xx, a refusal or a spent rate limit says
@@ -33,6 +35,8 @@ import type { InstallationAuth } from "../github-installation-auth";
 export interface GithubConnectorOptions {
   /** The installation-token provider. Without it resolve/fetchLive say `unsupported` (identify and deepLink still work). */
   auth?: InstallationAuth;
+  /** Which repositories this connector may return: `public` (default) or the author's own `private` ones. */
+  repos?: "public" | "private";
   /** The clock for `capturedAt`; injected for tests. */
   now?: () => Date;
 }
@@ -243,6 +247,7 @@ function accessForStatus(page: FetchedPage): LiveResult {
 export function createGithubConnector(opts: GithubConnectorOptions = {}): Connector<"github"> {
   const now = opts.now ?? ((): Date => new Date());
   const { auth } = opts;
+  const wantsPrivate = opts.repos === "private";
 
   /** The one authenticated GET (through the guarded door's api path). */
   async function api(ctx: FetchCtx, url: string, accept: string, types: readonly string[], etag?: string): Promise<FetchedPage> {
@@ -251,6 +256,28 @@ export function createGithubConnector(opts: GithubConnectorOptions = {}): Connec
     const headers: Record<string, string> = { accept };
     if (etag !== undefined) headers["if-none-match"] = etag;
     return ctx.fetch(url, { api: { credential }, headers, allowedTypes: types });
+  }
+
+  /** null when the repository is the kind this connector may return; otherwise the answer that says why not. */
+  async function visibilityProblem(ctx: FetchCtx, slug: string): Promise<{ page: FetchedPage; wrongKind: boolean } | null> {
+    const page = await api(ctx, `https://api.github.com/repos/${slug}`, GH_JSON, ["application/json"]);
+    if (page.status < 200 || page.status >= 300) return { page, wrongKind: false };
+    return parseJson(page)["private"] === wantsPrivate ? null : { page, wrongKind: true };
+  }
+
+  async function requireVisibility(ctx: FetchCtx, slug: string): Promise<void> {
+    const problem = await visibilityProblem(ctx, slug);
+    if (problem === null) return;
+    if (problem.wrongKind) throw new ConnectorError("not_found", "repository not available", false);
+    throw failure(problem.page);
+  }
+
+  /** A live answer that carries content, or vouches for stored content, is given only while the visibility still holds. */
+  async function guardLive(ctx: FetchCtx, slug: string, result: LiveResult): Promise<LiveResult> {
+    if (result.access !== "ok" && result.access !== "not_modified") return result;
+    const problem = await visibilityProblem(ctx, slug);
+    if (problem === null) return result;
+    return problem.wrongKind ? { access: "forbidden", diff: "unknown" } : accessForStatus(problem.page);
   }
 
   function get(ctx: FetchCtx, t: Target, etag?: string): Promise<FetchedPage> {
@@ -287,6 +314,7 @@ export function createGithubConnector(opts: GithubConnectorOptions = {}): Connec
     if (page.body.includes("\u0000")) throw new ConnectorError("unsupported", "binary file", false);
     const cut = sliceLines(page.body, f.a, f.b);
     if (cut === null) throw new ConnectorError("not_found", "no such line", false);
+    await requireVisibility(ctx, f.slug);
     const snapshot = fileSnapshot(path, sha, f.a, cut.end, cut.excerpt, now());
     return { resourceKey: id.resourceKey, snapshot, contentHash: await contentHash(snapshot) };
   }
@@ -330,6 +358,11 @@ export function createGithubConnector(opts: GithubConnectorOptions = {}): Connec
         throw asConnectorError(e);
       }
       if (page.status < 200 || page.status >= 300) throw failure(page);
+      try {
+        await requireVisibility(ctx, t.slug);
+      } catch (e) {
+        throw asConnectorError(e);
+      }
       const snapshot = snapshotOf(t, parseJson(page), now());
       return { resourceKey: id.resourceKey, snapshot, contentHash: await contentHash(snapshot), ...etagOf(page) };
     },
@@ -337,7 +370,7 @@ export function createGithubConnector(opts: GithubConnectorOptions = {}): Connec
       const file = fileTargetOf(ref.resourceKey);
       if (file !== null) {
         try {
-          return await liveFile(ref, file, ctx);
+          return await guardLive(ctx, file.slug, await liveFile(ref, file, ctx));
         } catch (e) {
           return accessForError(e);
         }
@@ -350,7 +383,14 @@ export function createGithubConnector(opts: GithubConnectorOptions = {}): Connec
       } catch (e) {
         return accessForError(e);
       }
-      if (page.status < 200 || page.status >= 300) return accessForStatus(page);
+      try {
+        if (page.status === 304) return await guardLive(ctx, t.slug, accessForStatus(page));
+        if (page.status < 200 || page.status >= 300) return accessForStatus(page);
+        const problem = await visibilityProblem(ctx, t.slug);
+        if (problem !== null) return problem.wrongKind ? { access: "forbidden", diff: "unknown" } : accessForStatus(problem.page);
+      } catch (e) {
+        return accessForError(e);
+      }
       let snapshot: RepoSnapshot;
       try {
         snapshot = snapshotOf(t, parseJson(page), now());

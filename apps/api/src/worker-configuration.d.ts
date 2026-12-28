@@ -92,6 +92,11 @@ interface __BaseEnv_Env {
 	// is a Worker secret the PM sets, so it is optional (unset = the github connector stays off, see registryFromEnv).
 	GITHUB_APP_ID: string;
 	GITHUB_APP_PRIVATE_KEY?: string;
+	// M3.5, all unset until the PM sets them (docs/runbooks/register-github-app.md section 6): the connector and linking stay off.
+	GITHUB_PUBLIC_INSTALLATION_ID?: string;
+	GITHUB_APP_CLIENT_ID?: string;
+	GITHUB_APP_CLIENT_SECRET?: string;
+	GITHUB_APP_SLUG?: string;
 	SECURITY_COUNTING: string;
 	SECURITY_ALERTS_ENABLED: string;
 	ACCOUNT_NOTICES_ENABLED: string;

@@ -1,0 +1,164 @@
+---
+/**
+ * `/settings/github` (M3.5): connect the author's own GitHub App installation, disconnect it, and publish a frozen private
+ * reference. SSR-only, authed and never cached, like settings/account.astro. It answers 404 while the api says linking
+ * is not configured, and nothing links here until then.
+ *
+ * ⚠️ THE CALLBACK READS `code` AND `state` ONLY. GitHub may add `installation_id` to a URL; anyone can type one, so it is
+ * never read. The GET changes nothing: the link is made by the POST, behind the CSRF token.
+ * ⚠️ PUBLISHING IS TWO STEPS (CireSnave, board 670): the first POST sends no confirmation and shows the api's words; only
+ * the second sends `confirmed: true`.
+ */
+import BaseLayout from "../../components/BaseLayout.astro";
+import SettingsNav from "../../components/SettingsNav.astro";
+import { apiFetch, applyCookies } from "../../lib/api";
+import { markPrivate } from "../../lib/cache";
+import { setPublicPageCsp } from "../../lib/csp";
+import { loginHrefFor } from "../../lib/next-url";
+
+markPrivate(Astro);
+setPublicPageCsp(Astro);
+
+const csrf = await apiFetch<{ csrfToken: string }>("/auth/csrf", { request: Astro.request });
+const csrfToken = csrf.status === 200 ? (csrf.data?.csrfToken ?? null) : null;
+if (csrfToken === null) return Astro.redirect(loginHrefFor(Astro.url));
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+let error: string | null = null;
+let authorizeUrl: string | null = null;
+let confirm: { id: string; words: string } | null = null;
+
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  const field = (name: string): string => String(form.get(name) ?? "");
+  const send = async <T,>(path: string, body?: Record<string, unknown>) => {
+    const res = await apiFetch<T>(path, {
+      method: "POST",
+      body,
+      request: Astro.request,
+      origin: Astro.request.headers.get("Origin") ?? "",
+      csrfToken: field("csrfToken"),
+    });
+    applyCookies(Astro.response.headers, res.setCookies);
+    return res;
+  };
+  const action = field("action");
+  if (action === "start") {
+    const res = await send<{ authorizeUrl: string }>("/connections/github/start");
+    if (res.status === 200 && res.data) authorizeUrl = res.data.authorizeUrl;
+    else error = "Could not start. Try again.";
+  } else if (action === "complete") {
+    const res = await send<{ reason?: string }>("/connections/github/complete", { code: field("code"), state: field("state") });
+    if (res.status === 200) return Astro.redirect("/settings/github");
+    error =
+      res.data?.reason === "not_installed"
+        ? "The app is not installed on your own GitHub account yet. Install it, then connect again."
+        : res.data?.reason === "taken"
+          ? "That GitHub account is already connected to another account here."
+          : "GitHub could not be connected. Start again.";
+  } else if (action === "disconnect") {
+    const res = await send("/connections/github/disconnect");
+    if (res.status === 200) return Astro.redirect("/settings/github");
+    error = "Could not disconnect. Try again.";
+  } else if (action === "publish" && UUID_RE.test(field("referenceId"))) {
+    const id = field("referenceId");
+    const res = await send<{ code?: string; message?: string }>(`/references/${id}/publish`, {
+      confirmed: field("confirmed") === "yes",
+    });
+    if (res.status === 200) return Astro.redirect("/settings/github");
+    if (res.data?.code === "CONFIRMATION_REQUIRED" && res.data.message) confirm = { id, words: res.data.message };
+    else error = "Could not publish.";
+  }
+}
+
+interface Connection {
+  linked: boolean;
+  installUrl: string;
+  references: { id: string; title: string | null; source: string; published: boolean }[];
+}
+const status = await apiFetch<Connection>("/connections/github", { request: Astro.request });
+if (status.status === 404) return new Response("Not found", { status: 404 });
+const connection = status.status === 200 ? status.data : null;
+
+const code = Astro.url.searchParams.get("code");
+const state = Astro.url.searchParams.get("state");
+const returning = Astro.request.method === "GET" && code !== null && state !== null;
+---
+
+<BaseLayout title="GitHub">
+  <div class="wrap form-page">
+    <h1>GitHub</h1>
+    <SettingsNav />
+    {error && <p class="err">{error}</p>}
+    {connection === null || connection === undefined ? (
+      <p class="err">Could not load. Try again.</p>
+    ) : returning ? (
+      <form method="POST" action="/settings/github" class="form">
+        <input type="hidden" name="csrfToken" value={csrfToken} />
+        <input type="hidden" name="action" value="complete" />
+        <input type="hidden" name="code" value={code} />
+        <input type="hidden" name="state" value={state} />
+        <button type="submit" class="btn btn-primary">Finish connecting GitHub</button>
+      </form>
+    ) : (
+      <>
+        <p class="hint">
+          Connect the app on your own GitHub account to put cards for your private repositories in your posts. Readers see
+          only the title and source until you publish a copy.
+        </p>
+        <p><a class="link" href={connection.installUrl} rel="noopener noreferrer">Install the app on GitHub</a></p>
+        {authorizeUrl !== null ? (
+          <p><a class="btn btn-primary" href={authorizeUrl} rel="noopener noreferrer">Continue to GitHub</a></p>
+        ) : (
+          <form method="POST" class="form">
+            <input type="hidden" name="csrfToken" value={csrfToken} />
+            <input type="hidden" name="action" value={connection.linked ? "disconnect" : "start"} />
+            <button type="submit" class="btn btn-primary">{connection.linked ? "Disconnect GitHub" : "Connect GitHub"}</button>
+          </form>
+        )}
+        {connection.linked && (
+          <p class="hint">Disconnecting deletes the captured private content after 30 days.</p>
+        )}
+        {connection.references.length > 0 && (
+          <>
+            <h2>Private references</h2>
+            <ul class="refs">
+              {connection.references.map((r) => (
+                <li>
+                  <strong>{r.title ?? r.source}</strong>
+                  <span class="hint">{r.source}</span>
+                  {r.published ? (
+                    <span class="hint">Published</span>
+                  ) : (
+                    <form method="POST">
+                      <input type="hidden" name="csrfToken" value={csrfToken} />
+                      <input type="hidden" name="action" value="publish" />
+                      <input type="hidden" name="referenceId" value={r.id} />
+                      {confirm?.id === r.id ? (
+                        <>
+                          <p class="err">{confirm.words}</p>
+                          <input type="hidden" name="confirmed" value="yes" />
+                          <button type="submit" class="btn btn-primary">Yes, make it public</button>
+                          <a class="link" href="/settings/github">Keep it private</a>
+                        </>
+                      ) : (
+                        <button type="submit" class="btn btn-ghost">Publish a copy</button>
+                      )}
+                    </form>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </>
+    )}
+  </div>
+</BaseLayout>
+<style>
+  .form-page{padding:clamp(40px,7vw,80px) 0;max-width:560px}
+  .hint{color:var(--muted);font-size:14px;margin:6px 0}
+  .refs{list-style:none;display:flex;flex-direction:column;gap:16px}
+  .refs li{display:flex;flex-direction:column;gap:4px}
+</style>

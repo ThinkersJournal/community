@@ -10,6 +10,7 @@
  */
 import { gcOrphanReferences } from "./gc";
 import { productionFetchCtx } from "./guarded-fetch";
+import { revokeUninstalled } from "./github-link";
 import { purgeRevokedPrivate } from "./private-purge";
 import { claimDueRefreshes, type RefreshMessage } from "./refresh-queue";
 import { consumeRefreshBatch } from "./refresh-consumer";
@@ -50,6 +51,7 @@ export async function gcReferencesDaily(env: Env, ctx: ExecutionContext): Promis
   try {
     const { n, purged } = await withClient(env.HYPERDRIVE_FRESH, ctx, async (db) => {
       const now = new Date();
+      await revokeUninstalled(db, env, productionFetchCtx(), now);
       return { n: await gcOrphanReferences(db, now), purged: await purgeRevokedPrivate(db, now) };
     });
     if (n > 0) console.log(`references: gc removed ${n} orphan(s)`);
