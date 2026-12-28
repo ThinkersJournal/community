@@ -118,11 +118,12 @@ const returning = Astro.request.method === "GET" && code !== null && state !== n
           </form>
         )}
         {connection.linked && (
-          <p class="hint">Disconnecting deletes the captured private content after 30 days.</p>
+          <p class="hint">Disconnecting deletes the captured private content, published copies included, after 30 days.</p>
         )}
         {connection.references.length > 0 && (
           <>
             <h2>Private references</h2>
+            <p class="hint">Publishing a copy applies to every post of yours that shows that card.</p>
             <ul class="refs">
               {connection.references.map((r) => (
                 <li>

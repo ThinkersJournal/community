@@ -62,7 +62,10 @@ cannot drift, and a dashboard edit would be reset by the next deploy, so change 
 "GitHub App registered." The App ID may follow in the same chat message (it is public); never the key.
 
 ## 6. Linking authors' own installations (M3.5; everything stays off until all of this is set)
-On the App's settings page (Developer settings → GitHub Apps → the app):
+With linking on, the app also reads the private repositories an author chooses on their own account, so the "public only"
+wording above and in section 1 no longer covers it. On the App's settings page (Developer settings → GitHub Apps → the app),
+first change **Description** to: `Reads GitHub issues, pull requests, files and CI checks so a post can show them. Private
+repositories only when you connect your own account.` Then:
 1. **Callback URL:** `https://community.thinkersjournal.com/settings/github`, then save. Leave "Request user authorization
    (OAuth) during installation" unchecked and "Setup URL" empty.
 2. **Client secrets** → **Generate a new client secret**. It is shown once. Store it with
