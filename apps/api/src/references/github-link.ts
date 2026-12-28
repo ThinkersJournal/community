@@ -7,10 +7,10 @@
  * ⚠️ REVOKING STAMPS `revoked_at` on the author's private references; `purgeRevokedPrivate` deletes their content 30 days
  * later (PM ruling Q4-A).
  */
-import { installationExists } from "./github-installation-auth";
+import { createInstallationAuth, installationExists } from "./github-installation-auth";
 
 import type { GithubEnv } from "./registry";
-import type { FetchCtx } from "@thinkersjournal/shared";
+import type { ApiCredential, FetchCtx } from "@thinkersjournal/shared";
 import type { Client } from "pg";
 
 export const LINK_STATE_TTL_MS = 10 * 60 * 1000;
@@ -88,7 +88,46 @@ export async function revokeGithubLink(db: Client, userId: string, now: Date): P
   );
 }
 
-/** Daily: revoke the links whose App was uninstalled on GitHub's side. A failed check revokes nothing. */
+/**
+ * A repository taken out of the installation: revoke the copies captured from it, like a disconnect (pm-web, 2026-12-28).
+ * Each repository with a live private copy is asked for with the installation's own token; only a definitive 404 revokes,
+ * so a rename (which redirects) and an outage revoke nothing.
+ */
+export async function revokeRemovedRepositories(
+  db: Client,
+  userId: string,
+  ctx: FetchCtx,
+  credential: ApiCredential,
+  now: Date,
+): Promise<number> {
+  const { rows } = await db.query<{ slug: string }>(
+    `SELECT DISTINCT split_part(substr(resource_key, 8), '#', 1) AS slug FROM "references"
+      WHERE owner_user_id = $1 AND kind = 'github' AND visibility = 'private' AND revoked_at IS NULL`,
+    [userId],
+  );
+  let removed = 0;
+  for (const { slug } of rows) {
+    const page = await ctx.fetch(`https://api.github.com/repos/${slug}`, {
+      api: { credential },
+      headers: { accept: "application/vnd.github+json" },
+      allowedTypes: ["application/json"],
+    });
+    if (page.status !== 404) continue;
+    await db.query(
+      `UPDATE "references" SET revoked_at = $3, updated_at = $3
+        WHERE owner_user_id = $1 AND kind = 'github' AND visibility = 'private' AND revoked_at IS NULL
+          AND split_part(substr(resource_key, 8), '#', 1) = $2`,
+      [userId, slug, now],
+    );
+    removed += 1;
+  }
+  return removed;
+}
+
+/**
+ * Daily: revoke the links whose App was uninstalled on GitHub's side, and the copies from repositories taken out of an
+ * installation. A failed check revokes nothing.
+ */
 export async function revokeUninstalled(db: Client, env: GithubEnv, ctx: FetchCtx, now: Date): Promise<number> {
   const app = { appId: env.GITHUB_APP_ID, privateKey: env.GITHUB_APP_PRIVATE_KEY };
   if (!app.appId || !app.privateKey) return 0;
@@ -99,7 +138,11 @@ export async function revokeUninstalled(db: Client, env: GithubEnv, ctx: FetchCt
   let revoked = 0;
   for (const row of rows) {
     try {
-      if (await installationExists(ctx, app, row.installation_id)) continue;
+      if (await installationExists(ctx, app, row.installation_id)) {
+        const auth = createInstallationAuth({ ...app, installationId: row.installation_id });
+        await revokeRemovedRepositories(db, row.user_id, ctx, await auth.credential(ctx), now);
+        continue;
+      }
       await revokeGithubLink(db, row.user_id, now);
       revoked += 1;
     } catch (err) {

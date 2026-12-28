@@ -2,12 +2,19 @@
 // M3.5: a private reference made from the author's own installation, and the stored side of the link.
 import { randomInt, randomUUID } from "node:crypto";
 
-import { ConnectorError, contentHash, type FetchCtx, type Identified, type RepoSnapshot } from "@thinkersjournal/shared";
+import { ApiCredential, ConnectorError, contentHash, type FetchCtx, type Identified, type RepoSnapshot } from "@thinkersjournal/shared";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { attachReference } from "../src/references/attach";
-import { createLinkState, installationIdOf, revokeGithubLink, saveLink, takeLinkState } from "../src/references/github-link";
+import {
+  createLinkState,
+  installationIdOf,
+  revokeGithubLink,
+  revokeRemovedRepositories,
+  saveLink,
+  takeLinkState,
+} from "../src/references/github-link";
 import { createRegistry } from "../src/references/registry";
 
 import type { Connector } from "../src/references/connector";
@@ -125,6 +132,25 @@ describe("the GitHub link", () => {
     expect(await takeLinkState(client, a.userId, "session-a", state, new Date(NOW.getTime() + 11 * 60_000))).toBeNull();
     expect(await takeLinkState(client, a.userId, "session-a", state, NOW)).not.toBeNull();
     expect(await takeLinkState(client, a.userId, "session-a", state, NOW)).toBeNull();
+  });
+
+  it("a repository taken out of the installation revokes its copies and no others; only a 404 does", async () => {
+    const a = await newAuthor();
+    const [gone, kept, down] = [url(), url(), url()];
+    for (const u of [gone, kept, down]) await attach(a, u, notFound, found);
+    const status = (u: string) => (u === gone ? 404 : u === down ? 503 : 200);
+    const ctx: FetchCtx = {
+      async fetch(asked) {
+        const u = [gone, kept, down].find((x) => String(asked).endsWith(new URL(x).pathname))!;
+        return { status: status(u), finalUrl: String(asked), contentType: "application/json", headers: {}, body: "{}", truncated: false };
+      },
+    };
+    expect(await revokeRemovedRepositories(client, a.userId, ctx, new ApiCredential("Bearer", "t"), NOW)).toBe(1);
+    const { rows } = await client.query<{ resource_key: string }>(
+      `SELECT resource_key FROM "references" WHERE owner_user_id = $1 AND revoked_at IS NOT NULL`,
+      [a.userId],
+    );
+    expect(rows).toEqual([{ resource_key: `github:${new URL(gone).pathname}` }]);
   });
 
   it("one installation belongs to one account; revoking stamps only that author's private rows", async () => {

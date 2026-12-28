@@ -118,7 +118,7 @@ const returning = Astro.request.method === "GET" && code !== null && state !== n
           </form>
         )}
         {connection.linked && (
-          <p class="hint">Disconnecting deletes the captured private content, published copies included, after 30 days. Removing one repository on GitHub does not delete copies already made; disconnect to delete them.</p>
+          <p class="hint">Disconnecting deletes the captured private content, published copies included, after 30 days. Removing a repository from the app on GitHub does the same for the copies made from it.</p>
         )}
         {connection.references.length > 0 && (
           <>
