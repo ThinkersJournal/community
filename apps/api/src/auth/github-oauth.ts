@@ -51,7 +51,7 @@ export async function exchangeCode(
   config: GithubLinkConfig,
   code: string,
   verifier: string,
-  fetchImpl: typeof fetch = (input, init) => fetch(input, init),
+  fetchImpl: (url: string, init: RequestInit) => Promise<Response> = (url, init) => fetch(url, init),
 ): Promise<ApiCredential | null> {
   try {
     const res = await fetchImpl(TOKEN_URL, {

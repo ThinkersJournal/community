@@ -47,7 +47,7 @@ describe("exchangeCode", () => {
   it("POSTs to the constant URL without following redirects and returns the token as a credential", async () => {
     const seen: Array<{ url: string; init: RequestInit | undefined }> = [];
     const got = await exchangeCode(CONFIG, "c", "v", async (url, init) => {
-      seen.push({ url: String(url), init: init as RequestInit });
+      seen.push({ url, init });
       return Response.json({ access_token: "ghu_x" });
     });
     expect(got?.reveal()).toBe("Bearer ghu_x");

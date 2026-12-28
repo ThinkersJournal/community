@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // M3.5: a private reference made from the author's own installation, and the stored side of the link.
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 
 import { ConnectorError, contentHash, type FetchCtx, type Identified, type RepoSnapshot } from "@thinkersjournal/shared";
 import { Client } from "pg";
@@ -129,7 +129,7 @@ describe("the GitHub link", () => {
 
   it("one installation belongs to one account; revoking stamps only that author's private rows", async () => {
     const [a, b] = [await newAuthor(), await newAuthor()];
-    const installation = 1 + Math.floor(Math.random() * 1e12);
+    const installation = randomInt(1, 1e12);
     expect(await saveLink(client, a.userId, installation, 5)).toBe("linked");
     expect(await saveLink(client, a.userId, installation, 5)).toBe("linked");
     expect(await saveLink(client, b.userId, installation, 5)).toBe("taken");
