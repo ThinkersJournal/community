@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 # PROVES: the S18(c) write-up's tables and manifest (2026-12-28-s18c-flat-heavy-corpus-measurement.md) come from report.py's output and drop.tsv; the narrative here is fixed text written after reading that output.
-# INPUTS: argv[1] = report.py output, argv[2] = drop.tsv, argv[3] = the write-up to write. Pure file processing.
+# INPUTS: argv[1] = report.py output, argv[2] = drop.tsv, argv[3] = the write-up to write, argv[4] = alpha.py output (alpha.tsv). Pure file processing.
 # EFFECTS: overwrites argv[3]. No network, no docker.
 import sys
 report = open(sys.argv[1], encoding='utf-8').read().replace('\r\n', '\n')
@@ -47,7 +47,7 @@ image that also has text or hard edges.
 '''
 rest = '''
 
-The one opaque failure is a plain blue vertical gradient (a default icon background): featureless content.
+The one opaque failure is a plain blue vertical gradient (a default icon background): featureless content.@@ALPHA@@
 
 ## Method
 
@@ -125,5 +125,45 @@ listed in `scripts/pass4/manifest.tsv`. Gaps in the file numbering are the visua
 
 ```tsv
 '''
+rows = [l.split('\t') for l in open(sys.argv[4], encoding='utf-8').read().splitlines()]
+alpha = []
+for r in (dict(zip(rows[0], x)) for x in rows[1:]):
+    def q(k):
+        return r[k + '_q'] + (' (zero)' if r[k + '_bits'] == '0' else '')
+    alpha.append(f"| {r['file']} | {q('cur')} | {q('white')} | {q('black')} | {q('ref')} | {r['d_cur_white']} | {r['d_cur_black']} "
+                 f"| {r['d_white_black']} | {r['d_cur_ref']} | {r['d_white_ref']} | {r['d_black_ref']} |")
+transparent = '''
+
+## The nine transparent failures: flattened, and what hash matching would see
+
+Measured with `scripts/pass4/alpha.py` (full hashes in `scripts/pass4/alpha.tsv`). **cur** is the pipeline frame (`-alpha off`);
+**white** and **black** are the same frame flattened on that colour instead; **ref** is the reference PDQ file path (`pdqtool file`)
+on the same file the frames came from (for thumbnails, the thumbnail). Quality columns: "(zero)" marks an all-zero hash. d is the
+Hamming distance in bits of 256.
+
+| file | q cur | q white | q black | q ref | d cur-white | d cur-black | d white-black | d cur-ref | d white-ref | d black-ref |
+|---|---|---|---|---|---|---|---|---|---|---|
+''' + '\n'.join(alpha) + '''
+
+- **The reference file path ignores alpha.** It runs `convert "<file>" pnm:-` (PNM carries no alpha) and resizes the result. For
+  all nine, its hash of the file equals its hash of the same file with the alpha channel removed (distance 0), and differs from its
+  hash of the white-flattened file. All nine are 8-bit sources, so pass 1's non-8-bit reading defect is not in play.
+- **So the refusal is not an artefact of our frame.** cur equals ref in hash for 8 of 9. The other (`one_colour_logo_06.png`, resized
+  from 960x934) differs by 14 bits, with quality 0 on both paths.
+- **Degenerate hashes.** The pipeline hash is all-zero for 6 of 9 and the black-flattened hash for 7 of 9. An all-zero hash carries
+  no picture: any two of them are 0 bits apart, and its distance to an ordinary hash is just that hash's count of set bits (128),
+  so those cells say nothing about similarity. `flat_art_11.png` (quality 3) and `one_colour_logo_06.png` (quality 0) have non-zero
+  hashes that are still far below the quality floor.
+- **Flattening changes what is hashed.** On white, all nine pass the quality floor (55 to 100). Where the pipeline hash is not
+  all-zero the white-flattened hash is far from it (106, 226 and 158 bits); the 128s on the six all-zero rows measure
+  nothing. On black, seven are all-zero, `flat_art_01.png` passes (quality 100, 150 bits from the pipeline hash) and
+  `flat_art_11.png` stays at quality 3 (2 bits from it).
+- **Threshold.** The repo documents Meta's default match distance as <= 31 (`../specs/2026-10-07-upload-scan-design.md` sections 3.1
+  and 4.4). HMS-A applies its own threshold, which we cannot see. No HMS-A call was made, and what HMS-A's lists were built from is
+  not known.
+
+**The recommendation is unchanged: keep refusing these files (fail closed).** This section measures only and proposes no design.'''
 out = head + main_table + method + low + rest + '\n'.join(extra) + limits + manifest.rstrip('\n') + '\n'
+assert out.count('@@ALPHA@@') == 1
+out = out.replace('@@ALPHA@@', transparent)
 open(sys.argv[3], 'w', encoding='utf-8', newline='\n').write(out)

@@ -60,6 +60,44 @@ image that also has text or hard edges.
 
 The one opaque failure is a plain blue vertical gradient (a default icon background): featureless content.
 
+## The nine transparent failures: flattened, and what hash matching would see
+
+Measured with `scripts/pass4/alpha.py` (full hashes in `scripts/pass4/alpha.tsv`). **cur** is the pipeline frame (`-alpha off`);
+**white** and **black** are the same frame flattened on that colour instead; **ref** is the reference PDQ file path (`pdqtool file`)
+on the same file the frames came from (for thumbnails, the thumbnail). Quality columns: "(zero)" marks an all-zero hash. d is the
+Hamming distance in bits of 256.
+
+| file | q cur | q white | q black | q ref | d cur-white | d cur-black | d white-black | d cur-ref | d white-ref | d black-ref |
+|---|---|---|---|---|---|---|---|---|---|---|
+| flat_art_01.png | 28 | 55 | 100 | 28 | 106 | 150 | 254 | 0 | 106 | 150 |
+| flat_art_04.png | 0 (zero) | 100 | 0 (zero) | 0 (zero) | 128 | 0 | 128 | 0 | 128 | 0 |
+| flat_art_11.png | 3 | 100 | 3 | 3 | 226 | 2 | 224 | 0 | 226 | 2 |
+| flat_art_13.png | 0 (zero) | 100 | 0 (zero) | 0 (zero) | 128 | 0 | 128 | 0 | 128 | 0 |
+| one_colour_logo_06.png | 0 | 100 | 0 (zero) | 0 | 158 | 128 | 128 | 14 | 158 | 128 |
+| one_colour_logo_07.png | 0 (zero) | 100 | 0 (zero) | 0 (zero) | 128 | 0 | 128 | 0 | 128 | 0 |
+| one_colour_logo_09.png | 0 (zero) | 100 | 0 (zero) | 0 (zero) | 128 | 0 | 128 | 0 | 128 | 0 |
+| one_colour_logo_11.png | 0 (zero) | 100 | 0 (zero) | 0 (zero) | 128 | 0 | 128 | 0 | 128 | 0 |
+| one_colour_logo_12.png | 0 (zero) | 100 | 0 (zero) | 0 (zero) | 128 | 0 | 128 | 0 | 128 | 0 |
+
+- **The reference file path ignores alpha.** It runs `convert "<file>" pnm:-` (PNM carries no alpha) and resizes the result. For
+  all nine, its hash of the file equals its hash of the same file with the alpha channel removed (distance 0), and differs from its
+  hash of the white-flattened file. All nine are 8-bit sources, so pass 1's non-8-bit reading defect is not in play.
+- **So the refusal is not an artefact of our frame.** cur equals ref in hash for 8 of 9. The other (`one_colour_logo_06.png`, resized
+  from 960x934) differs by 14 bits, with quality 0 on both paths.
+- **Degenerate hashes.** The pipeline hash is all-zero for 6 of 9 and the black-flattened hash for 7 of 9. An all-zero hash carries
+  no picture: any two of them are 0 bits apart, and its distance to an ordinary hash is just that hash's count of set bits (128),
+  so those cells say nothing about similarity. `flat_art_11.png` (quality 3) and `one_colour_logo_06.png` (quality 0) have non-zero
+  hashes that are still far below the quality floor.
+- **Flattening changes what is hashed.** On white, all nine pass the quality floor (55 to 100). Where the pipeline hash is not
+  all-zero the white-flattened hash is far from it (106, 226 and 158 bits); the 128s on the six all-zero rows measure
+  nothing. On black, seven are all-zero, `flat_art_01.png` passes (quality 100, 150 bits from the pipeline hash) and
+  `flat_art_11.png` stays at quality 3 (2 bits from it).
+- **Threshold.** The repo documents Meta's default match distance as <= 31 (`../specs/2026-10-07-upload-scan-design.md` sections 3.1
+  and 4.4). HMS-A applies its own threshold, which we cannot see. No HMS-A call was made, and what HMS-A's lists were built from is
+  not known.
+
+**The recommendation is unchanged: keep refusing these files (fail closed).** This section measures only and proposes no design.
+
 ## Method
 
 - **Build.** The pass-1 image no longer existed; `scripts/pass4/Dockerfile` rebuilds it as `tj18c-pdq:1` (id
