@@ -7,6 +7,7 @@ These are the scripts behind the three spike write-ups in `docs/superpowers/spik
 | `pass1/` | `2026-10-08-imagemagick-pdq-spike.md` | A Docker container the spike owner created (mounts seen in the scripts: `/fix` fixtures, `/s` this pass1 directory, `/o` output). |
 | `pass2/` | `2026-10-08-imagemagick-systemd-spike-pass-2.md` | A throwaway WSL2 systemd distro (`tjspike2-systemd`), as root; `c8.py` in a container named `tjspike2-pdq`. |
 | `pass3/` | `2026-10-08-c8-real-corpus-measurement.md` | `fetch.py` and `report.py` on the host, `measure.py` in a container. |
+| `pass4/` | `2026-12-28-s18c-flat-heavy-corpus-measurement.md` | `fetch.py`, `report.py` and `compose.py` on the host, `measure.py` and `sheet.py` in `tj18c-*` containers built from `pass4/Dockerfile`. |
 
 They are **archived evidence, not product code**. Nothing here is built, imported or run by CI. Each file starts with a
 header saying what it proves, its inputs, its effects and its safety statement.
