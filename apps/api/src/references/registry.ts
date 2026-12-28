@@ -41,9 +41,11 @@ export const defaultRegistry: Registry = createRegistry([webConnector]);
 export interface GithubEnv {
   GITHUB_APP_ID?: string | undefined;
   GITHUB_APP_PRIVATE_KEY?: string | undefined;
+  /** The ONE installation public reads are minted from (ours). Unset keeps the connector off. */
+  GITHUB_PUBLIC_INSTALLATION_ID?: string | undefined;
 }
 
-let configured: { id: string; key: string; registry: Registry } | undefined;
+let configured: { id: string; key: string; installationId: string; registry: Registry } | undefined;
 let warnedAbout: string | undefined;
 
 /**
@@ -56,19 +58,30 @@ let warnedAbout: string | undefined;
 export function registryFromEnv(env: GithubEnv): Registry {
   const id = env.GITHUB_APP_ID ?? "";
   const key = env.GITHUB_APP_PRIVATE_KEY ?? "";
-  if (id === "" || key === "") {
+  const installationId = env.GITHUB_PUBLIC_INSTALLATION_ID ?? "";
+  if (id === "" || key === "" || installationId === "") {
     configured = undefined;
-    const missing = id === "" && key === "" ? undefined : id === "" ? "GITHUB_APP_ID" : "GITHUB_APP_PRIVATE_KEY";
+    // Nothing set at all is silent; a half-configured deploy names the first missing setting.
+    const missing =
+      id === "" && key === "" && installationId === ""
+        ? undefined
+        : id === "" ? "GITHUB_APP_ID" : key === "" ? "GITHUB_APP_PRIVATE_KEY" : "GITHUB_PUBLIC_INSTALLATION_ID";
     if (missing !== undefined && warnedAbout !== missing) console.warn(`references: github connector disabled, ${missing} is not set`);
     warnedAbout = missing;
     return defaultRegistry;
   }
   warnedAbout = undefined;
-  if (configured?.id === id && configured.key === key) return configured.registry;
-  const auth = createInstallationAuth({ appId: id, privateKey: key });
+  if (configured?.id === id && configured.key === key && configured.installationId === installationId) return configured.registry;
+  const auth = createInstallationAuth({ appId: id, privateKey: key, installationId });
   const registry = createRegistry([createGithubConnector({ auth }), webConnector]);
-  configured = { id, key, registry };
+  configured = { id, key, installationId, registry };
   return registry;
+}
+
+/** The connector for ONE author's private repositories, minted from their own installation and no other. */
+export function privateGithubConnector(env: GithubEnv, installationId: string): Connector<"github"> {
+  const auth = createInstallationAuth({ appId: env.GITHUB_APP_ID, privateKey: env.GITHUB_APP_PRIVATE_KEY, installationId });
+  return createGithubConnector({ auth, repos: "private" });
 }
 
 /** Reads of stored cards need `deepLink` for every kind, configured or not (it is pure, no auth). */

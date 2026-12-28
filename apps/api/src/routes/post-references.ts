@@ -19,7 +19,8 @@ import { errorResponse } from "../http/errors";
 import { attachReference } from "../references/attach";
 import { productionFetchCtx } from "../references/guarded-fetch";
 import { withOriginLimit } from "../references/origin-limit";
-import { registryFromEnv } from "../references/registry";
+import { installationIdOf } from "../references/github-link";
+import { privateGithubConnector, registryFromEnv } from "../references/registry";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -50,7 +51,15 @@ export async function handleAttachReference(
     attachReference(
       db,
       { postId, authorId: userId, url: parsed.data.url },
-      { ctx: door, limiter: env.REF_ATTACH_LIMITER, registry: registryFromEnv(env) },
+      {
+        ctx: door,
+        limiter: env.REF_ATTACH_LIMITER,
+        registry: registryFromEnv(env),
+        privateGithub: async (authorId) => {
+          const installationId = await installationIdOf(db, authorId);
+          return installationId === null ? null : privateGithubConnector(env, installationId);
+        },
+      },
     ),
   );
 

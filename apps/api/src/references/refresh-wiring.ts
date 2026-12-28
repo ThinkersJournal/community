@@ -10,6 +10,7 @@
  */
 import { gcOrphanReferences } from "./gc";
 import { productionFetchCtx } from "./guarded-fetch";
+import { revokeUninstalled } from "./github-link";
 import { purgeRevokedPrivate } from "./private-purge";
 import { claimDueRefreshes, type RefreshMessage } from "./refresh-queue";
 import { consumeRefreshBatch } from "./refresh-consumer";
@@ -44,13 +45,17 @@ export async function sweepDueReferences(env: Env, ctx: ExecutionContext): Promi
   }
 }
 
-/** The daily orphan sweep (M3.2d), behind the same flag as the refresh sweep. Never throws (it runs under `waitUntil`). */
+/**
+ * The daily pass. The orphan sweep (M3.2d) is behind the refresh flag; revoking and purging private content (M3.5) is a
+ * promise to the author and runs whatever the flag says. Never throws (it runs under `waitUntil`).
+ */
 export async function gcReferencesDaily(env: Env, ctx: ExecutionContext): Promise<void> {
-  if (env.REFERENCE_REFRESH !== "1") return;
   try {
     const { n, purged } = await withClient(env.HYPERDRIVE_FRESH, ctx, async (db) => {
       const now = new Date();
-      return { n: await gcOrphanReferences(db, now), purged: await purgeRevokedPrivate(db, now) };
+      await revokeUninstalled(db, env, productionFetchCtx(), now);
+      const purged = await purgeRevokedPrivate(db, now);
+      return { n: env.REFERENCE_REFRESH === "1" ? await gcOrphanReferences(db, now) : 0, purged };
     });
     if (n > 0) console.log(`references: gc removed ${n} orphan(s)`);
     if (purged > 0) console.log(`references: purged ${purged} revoked private reference(s)`);

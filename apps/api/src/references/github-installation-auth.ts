@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 /**
- * Installation token for the GitHub App (M3.3c). The App JWT lists the App's installations and mints an installation
- * token; the token (an opaque `ApiCredential`) is what reads public resources.
+ * Installation token for the GitHub App (M3.3c). The App JWT mints a token for ONE named installation: the pinned one for
+ * public reads, the author's own for their private ones (M3.5). The token is an opaque `ApiCredential`.
+ *
+ * ⚠️ THE INSTALLATION IS ALWAYS NAMED BY THE CALLER. The App can be installed by anyone, so "the first installation"
+ * would mint a token that reads some stranger's private repositories.
  *
  * All network goes through the guarded door's `api` path (`ctx.fetch(url, { api })`); this file never names global fetch.
  * ⚠️ NO TEXT FROM GITHUB IS EVER CARRIED INTO AN ERROR: a status is named, a body never is (it could echo a token).
@@ -9,7 +12,7 @@
  */
 import { ApiCredential, ConnectorError, type FetchCtx, type FetchedPage, type FetchInit } from "@thinkersjournal/shared";
 
-import { mintAppJwt } from "./github-app-auth";
+import { GithubAppConfigError, mintAppJwt } from "./github-app-auth";
 
 const API = "https://api.github.com";
 /** A cached token is replaced this many seconds before it expires, so a request never carries one about to lapse. */
@@ -20,12 +23,14 @@ export interface InstallationAuthOptions {
   appId: string | undefined;
   /** GITHUB_APP_PRIVATE_KEY (a Worker secret). */
   privateKey: string | undefined;
+  /** The installation to mint for. */
+  installationId: string | number | undefined;
   /** Seconds since the epoch; injected for tests. */
   now?: () => number;
 }
 
 export interface InstallationAuth {
-  /** A credential good for reading public resources. Cached until shortly before it expires. */
+  /** A credential for the named installation. Cached until shortly before it expires. */
   credential(ctx: FetchCtx): Promise<ApiCredential>;
 }
 
@@ -57,25 +62,32 @@ function apiInit(jwt: string, method: "GET" | "POST"): FetchInit {
   return { api, headers: { accept: "application/vnd.github+json" }, allowedTypes: ["application/json"] };
 }
 
+/**
+ * Whether the App is still installed under `installationId` (an uninstall sends us nothing: there is no webhook). Only a
+ * definitive 404 answers false; anything else that is not a 2xx throws, so an outage never revokes anyone.
+ */
+export async function installationExists(
+  ctx: FetchCtx,
+  app: { appId: string | undefined; privateKey: string | undefined },
+  installationId: string,
+  nowSec: number = Math.floor(Date.now() / 1000),
+): Promise<boolean> {
+  const jwt = await mintAppJwt(app.appId, app.privateKey, nowSec);
+  const page = await ctx.fetch(`${API}/app/installations/${encodeURIComponent(installationId)}`, apiInit(jwt, "GET"));
+  if (page.status === 404) return false;
+  parse(page);
+  return true;
+}
+
 export function createInstallationAuth(opts: InstallationAuthOptions): InstallationAuth {
   const now = opts.now ?? ((): number => Math.floor(Date.now() / 1000));
-  let installationId: number | undefined;
   let cached: Cached | undefined;
   let inflight: Promise<ApiCredential> | undefined;
 
-  async function findInstallation(ctx: FetchCtx, jwt: string): Promise<number> {
-    const body = parse(await ctx.fetch(`${API}/app/installations`, apiInit(jwt, "GET")));
-    const first = Array.isArray(body) ? (body as unknown[])[0] : undefined;
-    const id = isRecord(first) ? first["id"] : undefined;
-    if (typeof id !== "number" || !Number.isSafeInteger(id) || id <= 0) {
-      throw new ConnectorError("upstream", "github app has no installation", false);
-    }
-    return id;
-  }
-
   async function mint(ctx: FetchCtx): Promise<ApiCredential> {
     const jwt = await mintAppJwt(opts.appId, opts.privateKey, now()); // config errors surface BEFORE any request
-    installationId ??= await findInstallation(ctx, jwt);
+    const installationId = Number(opts.installationId);
+    if (!Number.isSafeInteger(installationId) || installationId <= 0) throw new GithubAppConfigError("GITHUB_PUBLIC_INSTALLATION_ID");
     const body = parse(await ctx.fetch(`${API}/app/installations/${installationId}/access_tokens`, apiInit(jwt, "POST")));
     const token = isRecord(body) ? body["token"] : undefined;
     const expires = isRecord(body) && typeof body["expires_at"] === "string" ? Date.parse(body["expires_at"]) : Number.NaN;

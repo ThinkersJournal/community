@@ -41,9 +41,14 @@ function stub(routes: Record<string, FetchedPage>) {
     async fetch(url, init) {
       const u = String(url);
       calls.push({ url: u, init });
+      // The visibility check (M3.5) is answered here and not recorded.
+      if (u === "https://api.github.com/repos/octo/repo") {
+        calls.pop();
+        return { ...json(200, { private: false }), finalUrl: u };
+      }
       const hit = routes[u.replace("https://api.github.com", "")];
-      if (hit === undefined) return status(404);
-      return hit;
+      if (hit === undefined) return { ...status(404), finalUrl: u };
+      return { ...hit, finalUrl: u };
     },
   };
   return { ctx, calls };
@@ -133,11 +138,11 @@ describe("github file resolve", () => {
   });
 
   it("a file over the door's byte cap is too_large (the guard's own error passes through)", async () => {
-    let n = 0;
     const ctx: FetchCtx = {
-      async fetch() {
-        n += 1;
-        if (n === 1) return json(200, { sha: SHA });
+      async fetch(url) {
+        const u = String(url);
+        if (u.endsWith("/repos/octo/repo")) return { ...json(200, { private: false }), finalUrl: u };
+        if (u.includes("/commits/")) return { ...json(200, { sha: SHA }), finalUrl: u };
         throw new ConnectorError("too_large", "response over cap");
       },
     };

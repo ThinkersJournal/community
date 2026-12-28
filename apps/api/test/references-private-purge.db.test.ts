@@ -62,6 +62,18 @@ describe("purgeRevokedPrivate", () => {
     expect((await content(live))?.snapshot).not.toBeNull();
   });
 
+  it("retires the hash with the content, but not the hash of a row a takedown had already emptied", async () => {
+    const full = await seed({ visibility: "private", revokedAt: ago(PRIVATE_PURGE_MS) });
+    const emptied = await seed({ visibility: "private", revokedAt: ago(PRIVATE_PURGE_MS) });
+    await client.query(`UPDATE "references" SET snapshot = NULL, live_state = '{}'::jsonb WHERE id = $1`, [emptied]);
+    await purgeRevokedPrivate(client, NOW);
+    const { rows } = await client.query<{ id: string; retired: boolean }>(
+      `SELECT id, content_hash = 'purged:' || id::text AS retired FROM "references" WHERE id = ANY($1::uuid[])`,
+      [[full, emptied]],
+    );
+    expect(Object.fromEntries(rows.map((r) => [r.id, r.retired]))).toEqual({ [full]: true, [emptied]: false });
+  });
+
   it("is idempotent and returns the number of rows purged", async () => {
     const id = await seed({ visibility: "private", revokedAt: ago(PRIVATE_PURGE_MS + 1000) });
     expect(await purgeRevokedPrivate(client, NOW)).toBeGreaterThanOrEqual(1);

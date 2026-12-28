@@ -7,7 +7,7 @@
  * is wrapped in the fixed RSA PKCS#8 header first. ⚠️ A key is never echoed: every failure names the SETTING, not its text.
  */
 export class GithubAppConfigError extends Error {
-  constructor(readonly missing: "GITHUB_APP_ID" | "GITHUB_APP_PRIVATE_KEY") {
+  constructor(readonly missing: "GITHUB_APP_ID" | "GITHUB_APP_PRIVATE_KEY" | "GITHUB_PUBLIC_INSTALLATION_ID") {
     super(`github app config missing or unusable: ${missing}`);
     this.name = "GithubAppConfigError";
   }

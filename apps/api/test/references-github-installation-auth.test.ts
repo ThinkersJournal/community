@@ -52,14 +52,13 @@ function stubCtx(opts: { installations?: unknown; mint?: (n: number) => FetchedP
 const revealed = (c: ApiCredential): string => c.reveal();
 
 describe("installation auth", () => {
-  it("lists installations with the App JWT, mints a token for the first one, returns it as an opaque credential", async () => {
+  it("lists installations with the App JWT, mints a token for the NAMED installation, returns it as an opaque credential", async () => {
     const { ctx, calls } = stubCtx();
-    const auth = createInstallationAuth({ appId: "5732881", privateKey: pem, now: () => NOW });
+    const auth = createInstallationAuth({ installationId: 77, appId: "5732881", privateKey: pem, now: () => NOW });
     const cred = await auth.credential(ctx);
     expect(cred).toBeInstanceOf(ApiCredential);
     expect(revealed(cred)).toBe("Bearer ghs_TOKEN1");
     expect(calls.map((c) => `${c.init?.api?.method ?? "GET"} ${c.url}`)).toEqual([
-      "GET https://api.github.com/app/installations",
       "POST https://api.github.com/app/installations/77/access_tokens",
     ]);
     // both calls authenticate with the App JWT (three dot-separated parts), not the installation token
@@ -69,48 +68,47 @@ describe("installation auth", () => {
     expect(calls[0]?.init?.headers?.accept).toBe("application/vnd.github+json");
   });
 
-  it("caches the token while it is fresh (one mint, one installation lookup for two calls)", async () => {
+  it("caches the token while it is fresh (one mint for two calls)", async () => {
     const { ctx, calls } = stubCtx();
-    const auth = createInstallationAuth({ appId: "5732881", privateKey: pem, now: () => NOW });
+    const auth = createInstallationAuth({ installationId: 77, appId: "5732881", privateKey: pem, now: () => NOW });
     await auth.credential(ctx);
     await auth.credential(ctx);
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(1);
   });
 
-  it("mints a new token once the cached one is within a minute of expiring, without a new installation lookup", async () => {
+  it("mints a new token once the cached one is within a minute of expiring, without listing installations", async () => {
     let t = NOW;
     const { ctx, calls, mints } = stubCtx();
-    const auth = createInstallationAuth({ appId: "5732881", privateKey: pem, now: () => t });
+    const auth = createInstallationAuth({ installationId: 77, appId: "5732881", privateKey: pem, now: () => t });
     await auth.credential(ctx);
     t = NOW + 3600 - 59;
     const again = await auth.credential(ctx);
     expect(mints()).toBe(2);
     expect(revealed(again)).toBe("Bearer ghs_TOKEN2");
-    expect(calls.filter((c) => c.url.endsWith("/app/installations"))).toHaveLength(1);
+    expect(calls.filter((c) => c.url.endsWith("/app/installations"))).toHaveLength(0);
   });
 
   it("two calls at once share one mint", async () => {
     const { ctx, mints } = stubCtx();
-    const auth = createInstallationAuth({ appId: "5732881", privateKey: pem, now: () => NOW });
+    const auth = createInstallationAuth({ installationId: 77, appId: "5732881", privateKey: pem, now: () => NOW });
     await Promise.all([auth.credential(ctx), auth.credential(ctx)]);
     expect(mints()).toBe(1);
   });
 
   it("a missing App ID or key is the named config error and makes no request", async () => {
     const { ctx, calls } = stubCtx();
-    const noId = await createInstallationAuth({ appId: undefined, privateKey: pem, now: () => NOW }).credential(ctx).catch((e: unknown) => e);
+    const noId = await createInstallationAuth({ installationId: 77, appId: undefined, privateKey: pem, now: () => NOW }).credential(ctx).catch((e: unknown) => e);
     expect((noId as GithubAppConfigError).missing).toBe("GITHUB_APP_ID");
-    const noKey = await createInstallationAuth({ appId: "5732881", privateKey: undefined, now: () => NOW }).credential(ctx).catch((e: unknown) => e);
+    const noKey = await createInstallationAuth({ installationId: 77, appId: "5732881", privateKey: undefined, now: () => NOW }).credential(ctx).catch((e: unknown) => e);
     expect((noKey as GithubAppConfigError).missing).toBe("GITHUB_APP_PRIVATE_KEY");
     expect(calls).toHaveLength(0);
   });
 
-  it("an app with no installation is an upstream ConnectorError, not retryable", async () => {
-    const { ctx } = stubCtx({ installations: [] });
-    const err = await createInstallationAuth({ appId: "5732881", privateKey: pem, now: () => NOW }).credential(ctx).catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(ConnectorError);
-    expect((err as ConnectorError).code).toBe("upstream");
-    expect((err as ConnectorError).retryable).toBe(false);
+  it("with no installation named it is a config error and makes no request (never \"the first one\")", async () => {
+    const { ctx, calls } = stubCtx();
+    const err = await createInstallationAuth({ installationId: undefined, appId: "5732881", privateKey: pem, now: () => NOW }).credential(ctx).catch((e: unknown) => e);
+    expect((err as GithubAppConfigError).missing).toBe("GITHUB_PUBLIC_INSTALLATION_ID");
+    expect(calls).toHaveLength(0);
   });
 
   it.each([
@@ -121,7 +119,7 @@ describe("installation auth", () => {
     [503, true],
   ])("the token mint answering %i is an upstream error (retryable=%s) that names no token", async (status, retryable) => {
     const { ctx } = stubCtx({ mint: () => reply(status, { message: "nope ghs_LEAK" }) });
-    const err = await createInstallationAuth({ appId: "5732881", privateKey: pem, now: () => NOW }).credential(ctx).catch((e: unknown) => e);
+    const err = await createInstallationAuth({ installationId: 77, appId: "5732881", privateKey: pem, now: () => NOW }).credential(ctx).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ConnectorError);
     expect((err as ConnectorError).code).toBe("upstream");
     expect((err as ConnectorError).retryable).toBe(retryable);
@@ -139,7 +137,7 @@ describe("installation auth", () => {
         return reply(201, { token: `ghs_TOKEN${n}`, expires_at: iso(NOW + 3600) });
       },
     });
-    const auth = createInstallationAuth({ appId: "5732881", privateKey: pem, now: () => NOW });
+    const auth = createInstallationAuth({ installationId: 77, appId: "5732881", privateKey: pem, now: () => NOW });
     await auth.credential(ctx).catch(() => undefined);
     const cred = await auth.credential(ctx);
     expect(revealed(cred)).toBe("Bearer ghs_TOKEN2");
@@ -148,7 +146,7 @@ describe("installation auth", () => {
 
   it("a malformed mint answer is an upstream error", async () => {
     const { ctx } = stubCtx({ mint: () => reply(201, { nope: true }) });
-    const err = await createInstallationAuth({ appId: "5732881", privateKey: pem, now: () => NOW }).credential(ctx).catch((e: unknown) => e);
+    const err = await createInstallationAuth({ installationId: 77, appId: "5732881", privateKey: pem, now: () => NOW }).credential(ctx).catch((e: unknown) => e);
     expect((err as ConnectorError).code).toBe("upstream");
   });
 });

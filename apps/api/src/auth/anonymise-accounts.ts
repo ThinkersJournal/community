@@ -53,6 +53,7 @@
 import type { Client } from "pg";
 
 import { BEGIN_BOUNDED_TX, withClient } from "../db/client";
+import { revokeGithubLink } from "../references/github-link";
 import { clearMediaOwnerForAnonymisedUser } from "../media/owner-clearing";
 import { forgetAll } from "../security/forget";
 
@@ -258,6 +259,8 @@ async function scrubOne(c: Client, env: Env, id: string, email: string): Promise
       // keeps a stable key linking its uploads. Held objects keep their owner
       // (src/media/owner-clearing.ts); the daily sweep catches those up later.
       await clearMediaOwnerForAnonymisedUser(c, id);
+      // M3.5: the GitHub link goes, and with it access to the private captures (purged 30 days later).
+      await revokeGithubLink(c, id, new Date());
     }
     await c.query("COMMIT");
     return changed;

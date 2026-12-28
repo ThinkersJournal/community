@@ -32,12 +32,16 @@ function page(status: number, body: unknown, headers: Record<string, string> = {
   };
 }
 
-function stub(handler: (url: string) => FetchedPage | Promise<FetchedPage>) {
+const REPO_URL = "https://api.github.com/repos/octo/repo";
+
+/** The visibility check (M3.5) is answered here and not recorded: `repo` is what GitHub says about the repository. */
+function stub(handler: (url: string) => FetchedPage | Promise<FetchedPage>, repo: FetchedPage = page(200, { private: false })) {
   const calls: Array<{ url: string; init: FetchInit | undefined }> = [];
   const ctx: FetchCtx = {
     async fetch(url, init) {
+      if (String(url) === REPO_URL) return { ...repo, finalUrl: REPO_URL };
       calls.push({ url: String(url), init });
-      return handler(String(url));
+      return { ...(await handler(String(url))), finalUrl: String(url) };
     },
   };
   return { ctx, calls };
@@ -65,6 +69,44 @@ function stored(id: { resourceKey: string; canonicalUrl: string }, snapshot: Sto
     return ref;
   });
 }
+
+describe("repository visibility (M3.5)", () => {
+  const own = createGithubConnector({ auth, repos: "private", now: () => AT });
+
+  it.each([
+    ["a private repository", page(200, { private: true })],
+    ["an answer that does not say", page(200, {})],
+  ])("the public connector returns nothing for %s", async (_n, repo) => {
+    const err = await connector.resolve(ISSUE, stub(() => page(200, issueJson()), repo).ctx).catch((e: unknown) => e);
+    expect((err as ConnectorError).code).toBe("not_found");
+  });
+
+  it("the private connector returns a private repository and refuses a public one", async () => {
+    const got = await own.resolve(ISSUE, stub(() => page(200, issueJson()), page(200, { private: true })).ctx);
+    expect(got.snapshot).toMatchObject({ title: "Crash on start" });
+    const err = await own.resolve(ISSUE, stub(() => page(200, issueJson())).ctx).catch((e: unknown) => e);
+    expect((err as ConnectorError).code).toBe("not_found");
+  });
+
+  it("an answer that came from somewhere else (a transferred item) is refused", async () => {
+    const moved: FetchCtx = { fetch: async () => ({ ...page(200, issueJson()), finalUrl: "https://api.github.com/repositories/9/issues/1" }) };
+    const err = await connector.resolve(ISSUE, moved).catch((e: unknown) => e);
+    expect((err as ConnectorError).code).toBe("not_found");
+  });
+
+  it("a stored card's key still links to GitHub", () => {
+    for (const id of [ISSUE, PR, CHECK]) {
+      const link = connector.deepLink({ kind: "github", resourceKey: id.resourceKey, canonicalUrl: id.resourceKey.slice(7), snapshot: null, contentHash: "" });
+      expect(link).toBe(id.canonicalUrl);
+    }
+  });
+
+  it.each([200, 304])("a refresh of a repository that turned private (content answer %i) says forbidden and carries nothing", async (status) => {
+    const ref = await stored(ISSUE, null, 'W/"i1"');
+    const live = await connector.fetchLive(ref, stub(() => page(status, issueJson()), page(200, { private: true })).ctx);
+    expect(live).toEqual({ access: "forbidden", diff: "unknown" });
+  });
+});
 
 describe("github resolve", () => {
   it("an issue: GETs the repo issue endpoint with the installation credential and snapshots it", async () => {

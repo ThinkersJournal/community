@@ -22,12 +22,14 @@
  *   - per origin: see origin-limit.ts; it lives in the `ctx.fetch` the caller passes in. The route
  *     (src/routes/post-references.ts) wraps the production door with it (`REF_ORIGIN_LIMITER`), so both limits apply.
  */
-import { ConnectorError, MAX_REFERENCES_PER_POST, type FetchCtx, type Resolved } from "@thinkersjournal/shared";
+import { ConnectorError, MAX_REFERENCES_PER_POST, type FetchCtx, type Identified, type Resolved } from "@thinkersjournal/shared";
 
 import { isUniqueViolation } from "../db/errors";
 import { POST_NOT_UNDER_MODERATION_SQL } from "../moderation/post-moderation-sql";
 import { OriginRateLimitedError, type LimiterLike } from "./origin-limit";
 import { defaultRegistry, type Registry } from "./registry";
+
+import type { Connector } from "./connector";
 
 import type { Client } from "pg";
 
@@ -62,6 +64,8 @@ export interface AttachDeps {
   /** Per-user attach limiter. Omitted = unlimited (tests); production always passes one. */
   limiter?: LimiterLike;
   registry?: Registry;
+  /** M3.5: the connector over the author's own linked installation, or null. Omitted = no private references. */
+  privateGithub?: (authorId: string) => Promise<Connector | null>;
   now?: () => Date;
   newToken?: () => string;
   /** Test seam: awaited inside the transaction right after the post row lock is taken. */
@@ -114,29 +118,46 @@ async function useCount(db: Client, postId: string): Promise<number> {
   return rows[0]?.n ?? 0;
 }
 
-/** The newest stored row for this key that still has a snapshot and is within the freshness window. */
+/** The newest PUBLIC stored row for this key with a snapshot inside the freshness window. A private row is never reused across authors. */
 async function findFresh(db: Client, kind: string, resourceKey: string, now: Date): Promise<string | null> {
   const { rows } = await db.query<{ id: string }>(
     `SELECT id FROM "references"
-      WHERE kind = $1 AND resource_key = $2 AND gone_at IS NULL AND snapshot IS NOT NULL AND updated_at > $3
+      WHERE kind = $1 AND resource_key = $2 AND visibility = 'public' AND gone_at IS NULL AND snapshot IS NOT NULL AND updated_at > $3
       ORDER BY updated_at DESC LIMIT 1`,
     [kind, resourceKey, new Date(now.getTime() - FRESH_WINDOW_MS)],
   );
   return rows[0]?.id ?? null;
 }
 
+async function ownerScopedHash(ownerId: string, contentHash: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`private:${ownerId}:${contentHash}`));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 /**
  * Insert or refresh the shared row. A re-resolve of identical content lands on the same row (the UNIQUE), changed
  * content gets a new one. ⚠️ An existing snapshot is NEVER refilled: a takedown nulls it in place and that must stick.
  */
-async function upsertReference(db: Client, kind: string, resolved: Resolved): Promise<string> {
+async function upsertReference(db: Client, kind: string, resolved: Resolved, ownerId: string | null): Promise<string> {
+  // M3.5: a private row is frozen from birth, belongs to one author, and its hash is scoped to them so it can never land
+  // on a public row or on another author's (PM ruling 2026-12-17: the global unique stays).
+  const hash = ownerId === null ? resolved.contentHash : await ownerScopedHash(ownerId, resolved.contentHash);
   const { rows } = await db.query<{ id: string }>(
-    `INSERT INTO "references" (kind, resource_key, content_hash, snapshot, etag, last_modified)
-     VALUES ($1, $2, $3, $4::jsonb, $5, $6)
+    `INSERT INTO "references" (kind, resource_key, content_hash, snapshot, etag, last_modified, visibility, owner_user_id, frozen_at)
+     VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7, $8::uuid, CASE WHEN $8::uuid IS NULL THEN NULL ELSE now() END)
      ON CONFLICT (kind, resource_key, content_hash)
-     DO UPDATE SET updated_at = now(), etag = EXCLUDED.etag, last_modified = EXCLUDED.last_modified
+     DO UPDATE SET updated_at = now(), etag = EXCLUDED.etag, last_modified = EXCLUDED.last_modified, revoked_at = NULL
      RETURNING id`,
-    [kind, resolved.resourceKey, resolved.contentHash, JSON.stringify(resolved.snapshot), resolved.etag ?? null, resolved.lastModified ?? null],
+    [
+      kind,
+      resolved.resourceKey,
+      hash,
+      JSON.stringify(resolved.snapshot),
+      resolved.etag ?? null,
+      resolved.lastModified ?? null,
+      ownerId === null ? "public" : "private",
+      ownerId,
+    ],
   );
   const id = rows[0]?.id;
   if (id === undefined) throw new Error("references upsert returned no row");
@@ -203,6 +224,25 @@ async function store(
   }
 }
 
+/**
+ * Public first. Only when GitHub says "not found" (which is also what a private repository looks like to the public
+ * token) and the author has linked their own installation is it asked again with theirs.
+ */
+async function resolveFor(
+  hit: { connector: Connector; id: Identified },
+  authorId: string,
+  deps: AttachDeps,
+): Promise<{ resolved: Resolved; ownerId: string | null }> {
+  try {
+    return { resolved: await hit.connector.resolve(hit.id, deps.ctx), ownerId: null };
+  } catch (e) {
+    if (hit.id.kind !== "github" || !(e instanceof ConnectorError) || e.code !== "not_found") throw e;
+    const own = (await deps.privateGithub?.(authorId)) ?? null;
+    if (own === null) throw e;
+    return { resolved: await own.resolve(hit.id, deps.ctx), ownerId: authorId };
+  }
+}
+
 async function attach(db: Client, input: AttachInput, deps: AttachDeps): Promise<AttachResult> {
   let url: URL;
   try {
@@ -227,8 +267,8 @@ async function attach(db: Client, input: AttachInput, deps: AttachDeps): Promise
   const now = (deps.now ?? (() => new Date()))();
   const cached = await findFresh(db, hit.id.kind, hit.id.resourceKey, now);
   if (cached !== null) return store(db, input, () => Promise.resolve(cached), true, newToken, deps.afterLock);
-  const resolved = await hit.connector.resolve(hit.id, deps.ctx); // OUTSIDE the transaction
-  return store(db, input, () => upsertReference(db, hit.id.kind, resolved), false, newToken, deps.afterLock);
+  const { resolved, ownerId } = await resolveFor(hit, input.authorId, deps); // OUTSIDE the transaction
+  return store(db, input, () => upsertReference(db, hit.id.kind, resolved, ownerId), false, newToken, deps.afterLock);
 }
 
 export async function attachReference(db: Client, input: AttachInput, deps: AttachDeps): Promise<AttachResult> {

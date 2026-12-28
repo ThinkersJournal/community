@@ -39,6 +39,12 @@ No Account permissions. No Organization permissions. **Subscribe to events:** no
    The app mints its tokens through this installation. Our public-only reads need no access to other people's repos.
 
 ## 4. Where things go
+⚠️ **Do not set `GITHUB_APP_PRIVATE_KEY` on any api version older than M3.5** (PM, 2026-12-28). Before it, public reads are
+minted from whichever installation GitHub lists first and the repository's visibility is not checked, so a private
+repository's content could be published as public. From M3.5 the connector stays off until
+`GITHUB_PUBLIC_INSTALLATION_ID` names our installation (section 6), and it returns nothing unless GitHub says the repository
+is public.
+
 **Only the private key is a secret.** The App ID is public (it is on the app's page and in its install URLs), and `with-secret`
 refuses values under 12 characters anyway, so it does NOT go in the vault. Never put the key in a repo, a PR, chat or an issue.
 
@@ -54,6 +60,24 @@ cannot drift, and a dashboard edit would be reset by the next deploy, so change 
 
 ## 5. Tell the PM
 "GitHub App registered." The App ID may follow in the same chat message (it is public); never the key.
+
+## 6. Linking authors' own installations (M3.5; everything stays off until all of this is set)
+With linking on, the app also reads the private repositories an author chooses on their own account, so the "public only"
+wording above and in section 1 no longer covers it. On the App's settings page (Developer settings → GitHub Apps → the app),
+first change **Description** to: `Reads GitHub issues, pull requests, files and CI checks so a post can show them. Private
+repositories only when you connect your own account.` Then:
+1. **Callback URL:** `https://community.thinkersjournal.com/settings/github`, then save. Leave "Request user authorization
+   (OAuth) during installation" unchecked and "Setup URL" empty.
+2. **Client secrets** → **Generate a new client secret**. It is shown once. Store it with
+   `with-secret vault set GITHUB_TJCOMMUNITY_APP_CLIENT_SECRET --env GITHUB_APP_CLIENT_SECRET --access read` and a
+   `--rotate-by` date; the PM sets it as the Worker secret `GITHUB_APP_CLIENT_SECRET` on `thinkersjournal-api`.
+3. Tell the PM three public values, which go in `apps/api/wrangler.jsonc` `vars` by PR:
+   - `GITHUB_APP_CLIENT_ID`: "Client ID" on the same page.
+   - `GITHUB_APP_SLUG`: the last part of the app's public page address, `github.com/apps/<slug>`.
+   - `GITHUB_PUBLIC_INSTALLATION_ID`: on github.com/settings/installations, **Configure** next to the app; the number at the
+     end of the address. (The connector itself needs only this one and the key.)
+
+Migration `0047_github_installations.sql` must be applied first (docs/runbooks/deploy.md).
 
 ## Notes for the lane (not for CireSnave)
 - Assumption to confirm in M3.3's first build: an installation token reads public repositories outside the installation. If it

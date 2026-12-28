@@ -18,7 +18,10 @@ export const PRIVATE_PURGE_BATCH = 500;
 /** Null the content of up to `limit` revoked private references at least PRIVATE_PURGE_MS past `revoked_at`. Returns the count. */
 export async function purgeRevokedPrivate(db: Client, now: Date, limit: number = PRIVATE_PURGE_BATCH): Promise<number> {
   const { rowCount } = await db.query(
-    `UPDATE "references" SET snapshot = NULL, live_state = NULL, updated_at = $1
+    // The hash is retired with the content, so attaching the same thing again makes a new row instead of reviving an
+    // empty one. A row already emptied by a takedown keeps its hash, so it can never be refilled.
+    `UPDATE "references" SET snapshot = NULL, live_state = NULL, updated_at = $1,
+            content_hash = CASE WHEN snapshot IS NULL THEN content_hash ELSE 'purged:' || id::text END
       WHERE id IN (
         SELECT r.id FROM "references" r
          WHERE r.visibility = 'private'

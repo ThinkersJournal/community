@@ -51,6 +51,12 @@ import {
   handlePeekAppealToken,
 } from "./routes/appeals";
 import { handleAttachReference } from "./routes/post-references";
+import {
+  handleGithubConnection,
+  handleGithubDisconnect,
+  handleGithubLinkComplete,
+  handleGithubLinkStart,
+} from "./routes/github-connection";
 import { handlePublishPrivateReference } from "./routes/reference-publish";
 import { handleBlock, handleBlockStatus, handleListBlocks, handleUnblock } from "./routes/blocks";
 import { handleCreateComment, handleDeleteComment, handleUpdateComment } from "./routes/comments";
@@ -318,6 +324,12 @@ export const ROUTES: readonly RouteDef[] = [
 
   // Publish a frozen private reference (M3.5 Q2): needs `confirmed: true`. See src/routes/reference-publish.ts.
   { method: "POST", pattern: "/references/:id/publish", handler: handlePublishPrivateReference },
+
+  // Linking a GitHub App installation (M3.5), dark until configured. See src/routes/github-connection.ts.
+  { method: "GET", pattern: "/connections/github", handler: handleGithubConnection },
+  { method: "POST", pattern: "/connections/github/start", handler: handleGithubLinkStart },
+  { method: "POST", pattern: "/connections/github/complete", handler: handleGithubLinkComplete },
+  { method: "POST", pattern: "/connections/github/disconnect", handler: handleGithubDisconnect },
 
   // GET reads (endpoint/UI audit, 2026-09-24) — /blocks/status mirrors
   // /follows/status exactly (same GET/no-CSRF/readCurrentSession shape); GET
