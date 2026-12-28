@@ -244,6 +244,16 @@ function accessForStatus(page: FetchedPage): LiveResult {
   return { access: "error", diff: "unknown" };
 }
 
+/** The public address of a stored resource key; the key itself when it is not one of ours. */
+function urlOfKey(resourceKey: string): string {
+  const file = fileTargetOf(resourceKey);
+  if (file !== null) return `https://github.com/${file.slug}/blob/${file.where}#L${file.a}-L${file.b}`;
+  const t = targetOf(resourceKey);
+  if (t === null) return resourceKey;
+  const segment: Record<Kind, string> = { issue: "issues", pr: "pull", check: "runs" };
+  return `https://github.com/${t.slug}/${segment[t.type]}/${t.num}`;
+}
+
 export function createGithubConnector(opts: GithubConnectorOptions = {}): Connector<"github"> {
   const now = opts.now ?? ((): Date => new Date());
   const { auth } = opts;
@@ -255,7 +265,10 @@ export function createGithubConnector(opts: GithubConnectorOptions = {}): Connec
     const credential = await auth.credential(ctx);
     const headers: Record<string, string> = { accept };
     if (etag !== undefined) headers["if-none-match"] = etag;
-    return ctx.fetch(url, { api: { credential }, headers, allowedTypes: types });
+    const page = await ctx.fetch(url, { api: { credential }, headers, allowedTypes: types });
+    // ⚠️ A transferred or renamed item answers from ANOTHER repository, whose visibility was never checked: refuse it.
+    if (page.finalUrl !== url) throw new ConnectorError("not_found", "github moved the resource", false);
+    return page;
   }
 
   /** null when the repository is the kind this connector may return; otherwise the answer that says why not. */
@@ -308,13 +321,14 @@ export function createGithubConnector(opts: GithubConnectorOptions = {}): Connec
   }
 
   async function resolveFile(id: Identified, f: FileTarget, ctx: FetchCtx): Promise<Resolved> {
+    // Checked FIRST here: a repository this connector may not return then costs one call, not one per ref split.
+    await requireVisibility(ctx, f.slug);
     const { sha, path } = await pin(ctx, f);
     const page = await rawFile(ctx, f, path, sha);
     if (page.status < 200 || page.status >= 300) throw failure(page);
     if (page.body.includes("\u0000")) throw new ConnectorError("unsupported", "binary file", false);
     const cut = sliceLines(page.body, f.a, f.b);
     if (cut === null) throw new ConnectorError("not_found", "no such line", false);
-    await requireVisibility(ctx, f.slug);
     const snapshot = fileSnapshot(path, sha, f.a, cut.end, cut.excerpt, now());
     return { resourceKey: id.resourceKey, snapshot, contentHash: await contentHash(snapshot) };
   }
@@ -401,7 +415,8 @@ export function createGithubConnector(opts: GithubConnectorOptions = {}): Connec
       return { access: "ok", diff: diffOf(t, ref, snapshot, hash), snapshot, contentHash: hash, ...etagOf(page) };
     },
     deepLink(ref): string {
-      return ref.canonicalUrl;
+      // A stored card carries only the resource key, so the address is rebuilt from it.
+      return ref.canonicalUrl.startsWith("https://") ? ref.canonicalUrl : urlOfKey(ref.resourceKey);
     },
   };
 }

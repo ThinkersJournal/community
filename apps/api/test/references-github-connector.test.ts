@@ -39,9 +39,9 @@ function stub(handler: (url: string) => FetchedPage | Promise<FetchedPage>, repo
   const calls: Array<{ url: string; init: FetchInit | undefined }> = [];
   const ctx: FetchCtx = {
     async fetch(url, init) {
-      if (String(url) === REPO_URL) return repo;
+      if (String(url) === REPO_URL) return { ...repo, finalUrl: REPO_URL };
       calls.push({ url: String(url), init });
-      return handler(String(url));
+      return { ...(await handler(String(url))), finalUrl: String(url) };
     },
   };
   return { ctx, calls };
@@ -86,6 +86,19 @@ describe("repository visibility (M3.5)", () => {
     expect(got.snapshot).toMatchObject({ title: "Crash on start" });
     const err = await own.resolve(ISSUE, stub(() => page(200, issueJson())).ctx).catch((e: unknown) => e);
     expect((err as ConnectorError).code).toBe("not_found");
+  });
+
+  it("an answer that came from somewhere else (a transferred item) is refused", async () => {
+    const moved: FetchCtx = { fetch: async () => ({ ...page(200, issueJson()), finalUrl: "https://api.github.com/repositories/9/issues/1" }) };
+    const err = await connector.resolve(ISSUE, moved).catch((e: unknown) => e);
+    expect((err as ConnectorError).code).toBe("not_found");
+  });
+
+  it("a stored card's key still links to GitHub", () => {
+    for (const id of [ISSUE, PR, CHECK]) {
+      const link = connector.deepLink({ kind: "github", resourceKey: id.resourceKey, canonicalUrl: id.resourceKey.slice(7), snapshot: null, contentHash: "" });
+      expect(link).toBe(id.canonicalUrl);
+    }
   });
 
   it.each([200, 304])("a refresh of a repository that turned private (content answer %i) says forbidden and carries nothing", async (status) => {
