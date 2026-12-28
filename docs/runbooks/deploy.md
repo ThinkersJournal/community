@@ -253,7 +253,7 @@ Do not add `--force` to the dashboard command: it would overwrite remote changes
 ## Reference refresh queue: create it BEFORE the deploy, then flip the flag
 M3.2c-3c adds a Queue producer (`REFRESH_QUEUE`) and consumer for the queue `reference-refresh` to `apps/api/wrangler.jsonc`. **A Worker that names a queue that does not exist fails its deploy**, so the PM creates it first: `npx wrangler queues create reference-refresh` (the Cloudflare token wrangler already uses), then read it back with `npx wrangler queues list` (the name must be listed). Merge and let Workers Builds deploy the api; read `/health/build` for a new version.
 
-The sweep ships OFF: `REFERENCE_REFRESH` in `vars` is `"0"`, so nothing is sent and the consumer is idle. To turn it on, change it to `"1"` in the file, merge and deploy (a dashboard edit is reset by the next deploy). Read back by looking at the queue's backlog and the api's logs for `references: refresh sweep failed` (absent when it works). **Rollback:** set the flag back to `"0"`; for the code, `wrangler rollback` to the previous api version. Delete the queue only after no deployed version names it.
+The sweep is ON: `REFERENCE_REFRESH` in `vars` is `"1"` (any other value is off: nothing is sent and the consumer is idle). Change it in the file, merge and deploy (a dashboard edit is reset by the next deploy). Read back by looking at the queue's backlog and the api's logs for `references: refresh sweep failed` (absent when it works). **Rollback:** set the flag back to `"0"`; for the code, `wrangler rollback` to the previous api version. Delete the queue only after no deployed version names it.
 
 ## Terms acceptance record: `0039` must be applied BEFORE the deploy
 

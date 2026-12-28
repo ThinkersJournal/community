@@ -33,7 +33,7 @@ describe("reference refresh: wrangler.jsonc", () => {
     expect(c[0]?.max_retries).toBeLessThanOrEqual(5);
   });
 
-  it("ships the sweep switch OFF: REFERENCE_REFRESH is \"0\" (anything but \"1\" is off)", () => {
-    expect(api.vars?.REFERENCE_REFRESH).toBe("0");
+  it("ships the sweep switch ON: REFERENCE_REFRESH is \"1\" (anything but \"1\" is off)", () => {
+    expect(api.vars?.REFERENCE_REFRESH).toBe("1");
   });
 });
