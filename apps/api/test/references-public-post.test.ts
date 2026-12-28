@@ -136,7 +136,7 @@ describe("GET /public/posts: view-time wake (M3.2d part 2)", () => {
     expect(state.next).not.toBeNull();
   });
 
-  it('CONTROL: with REFERENCE_REFRESH "0" (the shipped value) a view writes nothing', async () => {
+  it('CONTROL: with REFERENCE_REFRESH "0" (off) a view writes nothing', async () => {
     expect(await viewState(await viewedPost("0"))).toEqual({ viewed: null, next: null });
   });
 });
