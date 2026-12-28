@@ -73,7 +73,7 @@ describe("installation auth", () => {
     const auth = createInstallationAuth({ installationId: 77, appId: "5732881", privateKey: pem, now: () => NOW });
     await auth.credential(ctx);
     await auth.credential(ctx);
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(1);
   });
 
   it("mints a new token once the cached one is within a minute of expiring, without listing installations", async () => {

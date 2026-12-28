@@ -61,9 +61,9 @@ export function registryFromEnv(env: GithubEnv): Registry {
   const installationId = env.GITHUB_PUBLIC_INSTALLATION_ID ?? "";
   if (id === "" || key === "" || installationId === "") {
     configured = undefined;
-    // The ID alone is the normal state before the key is set: nothing to log.
+    // Nothing set at all is silent; a half-configured deploy names the first missing setting.
     const missing =
-      key === "" && installationId === ""
+      id === "" && key === "" && installationId === ""
         ? undefined
         : id === "" ? "GITHUB_APP_ID" : key === "" ? "GITHUB_APP_PRIVATE_KEY" : "GITHUB_PUBLIC_INSTALLATION_ID";
     if (missing !== undefined && warnedAbout !== missing) console.warn(`references: github connector disabled, ${missing} is not set`);

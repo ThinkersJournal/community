@@ -204,6 +204,11 @@ const CASES: readonly ErrorCase[] = [
   // GET /profile/me authenticates via readCurrentSession, same as GET
   // /posts/:id above — its only error path (M2.1).
   {
+    name: "401 GitHub connection with no session",
+    route: "GET /connections/github",
+    build: () => new Request("https://api.test/connections/github"),
+  },
+  {
     name: "401 account terms status with no session",
     route: "GET /account/terms",
     build: () => new Request("https://api.test/account/terms"),
